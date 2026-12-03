@@ -1,7 +1,7 @@
 import { API_BASE_URL } from './api';
 
 /**
- * Turns an Axios failure into one factual sentence a developer can act on.
+ * Turns an Axios failure into one factual sentence a user or developer can act on.
  * Nothing is retried or swallowed here.
  */
 export const describeApiError = (error) => {
@@ -14,12 +14,18 @@ export const describeApiError = (error) => {
 
   const { status, data } = error.response;
 
-  if (status === 404) {
-    return `The backend answered with HTTP 404. The health route may have moved from ${API_BASE_URL}.`;
+  const serverMessage = data?.error?.message || data?.message;
+  if (serverMessage) {
+    const details = data?.error?.details;
+    if (Array.isArray(details) && details.length > 0) {
+      const first = details[0];
+      return `${serverMessage}${first?.message ? `: ${first.message}` : ''}`;
+    }
+    return serverMessage;
   }
 
-  if (data?.message) {
-    return `HTTP ${status}: ${data.message}`;
+  if (status === 404) {
+    return `The backend answered with HTTP 404 from ${API_BASE_URL}.`;
   }
 
   return `The backend answered with HTTP ${status}.`;

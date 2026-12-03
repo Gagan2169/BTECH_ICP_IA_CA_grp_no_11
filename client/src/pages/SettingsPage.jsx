@@ -1,16 +1,38 @@
+import { useEffect, useState } from 'react';
+import { LogOut } from 'lucide-react';
 import { PageHeader } from '../components/layout/PageHeader';
 import { Button } from '../components/ui/Button';
 import { DetailList } from '../components/ui/DetailList';
 import { Panel } from '../components/ui/Panel';
 import { CURRENCY_LABEL, CURRENCY_SAMPLE, INTEGRATIONS } from '../constants/integrations';
+import { useAuth } from '../context/AuthContext';
 import { useConnection } from '../context/ConnectionContext';
-import { API_BASE_URL, DATABASE_HEALTH_PATH, HEALTH_PATH } from '../lib/api';
+import { API_BASE_URL, DATABASE_HEALTH_PATH, HEALTH_PATH, integrationsApi } from '../lib/api';
 import { CONNECTION_LABELS } from '../lib/connection';
-import { formatDateTime } from '../lib/date';
 import { formatINR } from '../lib/currency';
+import { formatDateTime } from '../lib/date';
 
 export const SettingsPage = () => {
   const { status, checkedAt, database, check, message } = useConnection();
+  const { owner, logout } = useAuth();
+  const [waStatus, setWaStatus] = useState('Checking…');
+
+  useEffect(() => {
+    let cancelled = false;
+    integrationsApi
+      .getWaStatus()
+      .then((data) => {
+        if (cancelled) return;
+        setWaStatus(data?.status ?? (data?.connected ? 'Connected' : 'Disconnected'));
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        setWaStatus(err?.response?.status === 404 ? 'Not connected (endpoint pending)' : 'Unavailable');
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const connectionItems = [
     { label: 'API base', value: API_BASE_URL, mono: true },
@@ -24,9 +46,15 @@ export const SettingsPage = () => {
       value: database?.state ?? 'Not probed',
       hint: database?.database ? `${database.database} on ${database.host}` : undefined,
     },
+    { label: 'WhatsApp bot', value: waStatus },
   ];
 
   const configurationItems = [
+    {
+      label: 'Owner account',
+      value: owner?.name ?? 'Signed in',
+      hint: owner?.email,
+    },
     {
       label: 'Currency',
       value: CURRENCY_LABEL,
@@ -41,7 +69,15 @@ export const SettingsPage = () => {
 
   return (
     <>
-      <PageHeader title="Settings" />
+      <PageHeader
+        title="Settings"
+        actions={
+          <Button variant="ghost" size="sm" onClick={logout}>
+            <LogOut className="size-3.5" aria-hidden="true" />
+            Sign out
+          </Button>
+        }
+      />
 
       <div className="mt-4 grid gap-4 lg:grid-cols-2">
         <Panel className="p-5">
@@ -62,7 +98,7 @@ export const SettingsPage = () => {
         </Panel>
 
         <Panel className="p-5">
-          <h2 className="text-[13px] font-semibold text-ink">Configuration</h2>
+          <h2 className="text-[13px] font-semibold text-ink">Account & Configuration</h2>
           <p className="mt-1 mb-4 text-[11.5px] text-ink/45">
             Server values live in server/.env and are never sent to the browser.
           </p>
