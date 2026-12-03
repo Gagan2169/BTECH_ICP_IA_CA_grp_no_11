@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 import { NavLink } from 'react-router-dom';
 import { LogOut } from 'lucide-react';
 import { API_BASE_URL } from '../../lib/api';
@@ -17,6 +18,22 @@ const initialsFor = (name = '') =>
 export const Sidebar = () => {
   const { status } = useConnection();
   const { owner, signOut } = useAuth();
+=======
+import { LogOut } from 'lucide-react';
+import { NavLink } from 'react-router-dom';
+import { NAV_ITEMS } from '../../constants/navigation';
+import { useAuth } from '../../context/AuthContext';
+import { useConnection } from '../../context/ConnectionContext';
+import { API_BASE_URL } from '../../lib/api';
+import {
+  CONNECTION_LABELS,
+  connectionDotColor,
+} from '../../lib/connection';
+
+export const Sidebar = () => {
+  const { status } = useConnection();
+  const { owner, logout } = useAuth();
+>>>>>>> 5264b81d019c50b2efa957fd7b23a8ea77bbf901
 
   return (
     <aside className="fixed inset-y-0 left-0 z-30 hidden w-[224px] flex-col bg-paper-soft px-4 py-5 lg:flex">
@@ -61,6 +78,7 @@ export const Sidebar = () => {
         </ul>
       </nav>
 
+<<<<<<< HEAD
       <div className="mt-auto flex flex-col gap-2">
         <div className="rounded-container border border-rule bg-paper px-3 py-2.5">
           <div className="flex items-center gap-2">
@@ -94,6 +112,30 @@ export const Sidebar = () => {
               className={`size-2 shrink-0 rounded-full ${connectionDotColor(status)}`}
               aria-hidden="true"
             />
+=======
+      <div className="mt-auto space-y-2.5">
+        {owner ? (
+          <div className="flex items-center justify-between gap-2 rounded-container border border-rule bg-paper px-3 py-2">
+            <div className="min-w-0">
+              <p className="truncate text-[12px] font-semibold text-ink">{owner.name}</p>
+              <p className="truncate text-[10.5px] text-ink/45">{owner.email}</p>
+            </div>
+            <button
+              type="button"
+              onClick={logout}
+              title="Sign out"
+              aria-label="Sign out"
+              className="grid size-7 shrink-0 place-items-center rounded-full text-ink/50 hover:bg-ink/[0.06] hover:text-ink"
+            >
+              <LogOut className="size-3.5" aria-hidden="true" />
+            </button>
+          </div>
+        ) : null}
+
+        <div className="rounded-container border border-rule bg-paper px-3 py-2.5">
+          <div className="flex items-center gap-2">
+            <span className={`size-2 shrink-0 rounded-full ${connectionDotColor(status)}`} aria-hidden="true" />
+>>>>>>> 5264b81d019c50b2efa957fd7b23a8ea77bbf901
             <span className="text-[12px] font-semibold text-ink">{CONNECTION_LABELS[status]}</span>
           </div>
           <p className="mt-1 truncate font-mono text-[10.5px] text-ink/40">{API_BASE_URL}</p>
