@@ -27,7 +27,9 @@ WhatsApp audio ─▶ download.js ─▶ convert.js (FFmpeg → 16 kHz mono WAV)
 
 ```bash
 # 1. System tools
-sudo apt install ffmpeg            # macOS: brew install ffmpeg | Windows: winget install ffmpeg
+#    FFmpeg is bundled: `npm install` pulls ffmpeg-static and convert.js uses it.
+#    Set FFMPEG_PATH only to force a system binary.
+#    Install FFmpeg yourself if you prefer: apt install ffmpeg | brew install ffmpeg
 
 # 2. Ollama (local LLM)
 curl -fsSL https://ollama.com/install.sh | sh     # or the installer from ollama.com
@@ -38,13 +40,18 @@ ollama serve                       # default port is 11434; Docker may publish a
 cd server
 python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements-stt.txt
-# then set PYTHON_BIN=/abs/path/server/.venv/bin/python3 in .env
+# stt.js finds server/.venv by itself; set PYTHON_BIN only to pin another
+# interpreter. On Windows the Microsoft Store "python3" stub is skipped.
 
 # 4. Node dependency
 npm install zod
 ```
 
 Node ≥ 18 (uses built-in `fetch`). Ollama ≥ 0.5 (structured outputs).
+
+`WHISPER_DEVICE=auto` tries the GPU first; if the CUDA runtime is missing
+(`cublas64_12.dll is not found`) the worker reloads on CPU/int8 and retries the
+same note instead of failing it. Set `WHISPER_DEVICE=cpu` to skip the attempt.
 For this project's Docker setup, set `OLLAMA_URL=http://localhost:1120` in `server/.env`.
 The first STT call downloads the Whisper model (~500 MB for `small`).
 
