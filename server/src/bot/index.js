@@ -1,11 +1,39 @@
 /**
- * WhatsApp bot entry point — owned by Member 3.
+ * WhatsApp bot (Member 3) — public entry point for the rest of the backend.
  *
- * Intentionally inactive. When the bot lands, it should validate the incoming
- * message and call services/ledger.service.applyTransaction() with:
- *   { ownerId, contactId, type, amountPaise, source: 'WHATSAPP', externalId }
- * `externalId` makes retried webhook deliveries idempotent.
+ * The implementation lives in this folder:
+ *   wa.client.js        the single whatsapp-web.js client (QR, pairing, status, send, reconnect)
+ *   filters.js          what the bot is allowed to act on
+ *   replies.js          outgoing wording
+ *   messageHandler.js   text/voice → processor → reply (no database access)
+ *   whatsapp.routes.js  owner-only admin routes (connect, qr, pair, logout)
+ *
+ * Member 2 plugs the AI in with configureProcessors(). Those processors are the
+ * only place that should call ledger.service.applyTransaction(); the bot itself
+ * never writes entries.
  */
-const BOT_ENABLED = false;
+const {
+  STATUS,
+  initializeWhatsApp,
+  getWhatsAppStatus,
+  getWhatsAppQr,
+  requestPairingCode,
+  sendWhatsAppMessage,
+  logoutWhatsApp,
+  shutdownWhatsApp,
+  configureProcessors,
+  isReady,
+} = require('./wa.client');
 
-module.exports = { BOT_ENABLED };
+module.exports = {
+  STATUS,
+  initializeWhatsApp,
+  getWhatsAppStatus,
+  getWhatsAppQr,
+  requestPairingCode,
+  sendWhatsAppMessage,
+  logoutWhatsApp,
+  shutdownWhatsApp,
+  configureProcessors,
+  isReady,
+};

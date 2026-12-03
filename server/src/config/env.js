@@ -10,7 +10,16 @@ const DEFAULTS = {
   jwtExpiresIn: '7d',
   ollamaUrl: 'http://localhost:11434',
   ollamaModel: 'qwen2.5:3b',
+  whatsappSessionPath: '.wwebjs_auth',
+  whatsappMediaPath: '.wwebjs_media',
 };
+
+const SERVER_ROOT = path.resolve(__dirname, '../..');
+
+// Relative WhatsApp paths are resolved against server/ so the process can be
+// started from anywhere without scattering session files.
+const resolveFromServer = (value) =>
+  path.isAbsolute(value) ? value : path.resolve(SERVER_ROOT, value);
 
 const read = (key, fallback) => {
   const value = process.env[key];
@@ -49,6 +58,18 @@ const config = Object.freeze({
   clientUrl: read('CLIENT_URL', DEFAULTS.clientUrl),
   ollamaUrl: read('OLLAMA_URL', DEFAULTS.ollamaUrl),
   ollamaModel: read('OLLAMA_MODEL', DEFAULTS.ollamaModel),
+
+  // WhatsApp bot (Member 3). Empty owner number = every sender is ignored.
+  // Stored as digits only, so "+91 88698 60656" and "918869860656" behave alike.
+  whatsappOwnerNumber: read('WHATSAPP_OWNER_NUMBER', '').replace(/\D/g, ''),
+  whatsappSessionPath: resolveFromServer(
+    read('WHATSAPP_SESSION_PATH', DEFAULTS.whatsappSessionPath),
+  ),
+  whatsappMediaPath: resolveFromServer(
+    read('WHATSAPP_MEDIA_PATH', DEFAULTS.whatsappMediaPath),
+  ),
+  // Set WHATSAPP_AUTO_START=false to run the API without launching Puppeteer.
+  whatsappAutoStart: read('WHATSAPP_AUTO_START', 'true') !== 'false',
 });
 
 module.exports = { config };

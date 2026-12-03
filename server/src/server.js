@@ -7,6 +7,33 @@ const {
   supportsTransactions,
 } = require('./config/db');
 
+// The bot is optional: if whatsapp-web.js is missing the REST API still runs.
+let whatsapp = null;
+try {
+  whatsapp = require('./bot/wa.client');
+} catch (error) {
+  console.warn(`  ⚠ WhatsApp bot unavailable: ${error.message}`);
+}
+
+/**
+ * Starts WhatsApp alongside the API. Deliberately not awaited: Puppeteer takes
+ * seconds to boot and the HTTP server must answer immediately.
+ */
+const startWhatsApp = () => {
+  if (!whatsapp) return;
+
+  if (!config.whatsappAutoStart) {
+    console.log('  → WhatsApp disabled (WHATSAPP_AUTO_START=false)');
+    return;
+  }
+
+  console.log('  ◇ Starting WhatsApp client (QR appears when Puppeteer is ready)...');
+
+  whatsapp.initializeWhatsApp().catch((error) => {
+    console.error(`  ✖ WhatsApp init failed: ${error.message}`);
+  });
+};
+
 const startServer = async () => {
   await connectDatabase();
 
@@ -27,6 +54,8 @@ const startServer = async () => {
     );
     console.log(`  → Mode     ${config.nodeEnv}`);
     console.log('');
+
+    startWhatsApp();
   });
 
   server.on('error', (error) => {
@@ -43,6 +72,7 @@ const startServer = async () => {
   const shutdown = (signal) => {
     console.log(`\n  ${signal} received. Shutting down...`);
     server.close(async () => {
+      if (whatsapp) await whatsapp.shutdownWhatsApp();
       await disconnectDatabase();
       process.exit(0);
     });

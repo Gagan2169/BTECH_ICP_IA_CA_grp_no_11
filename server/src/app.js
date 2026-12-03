@@ -6,6 +6,15 @@ const errorHandler = require('./middleware/errorHandler');
 const notFound = require('./middleware/notFound');
 const apiRoutes = require('./routes');
 
+// WhatsApp pulls in Puppeteer, which is a heavy optional dependency. If it is
+// missing, the REST API must still boot and serve everything else.
+let whatsappRoutes = null;
+try {
+  whatsappRoutes = require('./bot/whatsapp.routes');
+} catch (error) {
+  console.warn(`  ⚠ WhatsApp routes unavailable: ${error.message}`);
+}
+
 const app = express();
 
 // The dashboard is served from Vite in development and from the same origin
@@ -51,6 +60,11 @@ app.get('/', (req, res) =>
     message: 'Success',
   }),
 );
+
+// Mounted before the main router so /whatsapp never depends on route order.
+if (whatsappRoutes) {
+  app.use('/api/v1/whatsapp', whatsappRoutes);
+}
 
 app.use('/api/v1', apiRoutes);
 
