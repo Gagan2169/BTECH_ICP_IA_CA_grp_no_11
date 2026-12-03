@@ -99,6 +99,29 @@ export const VoiceLogsPage = () => {
         </div>
       ) : null}
 
+      <Panel className="mt-4 overflow-hidden" aria-labelledby="message-counts-heading">
+        <div className="border-b border-rule px-4 py-3 sm:px-5">
+          <h2 id="message-counts-heading" className="text-[13px] font-semibold text-ink">
+            WhatsApp messages received
+          </h2>
+          <p className="mt-0.5 text-[11px] text-ink/45">Includes messages that failed or need confirmation.</p>
+        </div>
+        <dl className="grid grid-cols-3 divide-x divide-rule">
+          {[
+            { key: 'total', label: 'Total' },
+            { key: 'text', label: 'Text messages' },
+            { key: 'voice', label: 'Voice notes' },
+          ].map(({ key, label }) => (
+            <div key={key} className="px-4 py-3 sm:px-5">
+              <dt className="text-[10.5px] font-semibold uppercase tracking-[0.05em] text-ink/40">{label}</dt>
+              <dd className="mt-1 text-[21px] font-semibold tabular-nums text-ink">
+                {data?.messageCounts ? data.messageCounts[key] : '—'}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      </Panel>
+
       <Panel className="mt-4 overflow-hidden">
         <div className="flex flex-col gap-3 border-b border-rule px-4 py-3 sm:px-5">
           <div className="relative">

@@ -9,16 +9,19 @@ import { describeApiError } from '../lib/apiError';
  * status: 'loading' (first load) | 'refreshing' (reload with data on screen)
  *       | 'ready' | 'error'
  */
-export const useAsyncData = (loader, key, { enabled = true } = {}) => {
+export const useAsyncData = (loader, key, { enabled = true, refreshMs = 0 } = {}) => {
   const [state, setState] = useState({ status: 'loading', data: null, error: null });
   const loaderRef = useRef(loader);
+  const requestInFlightRef = useRef(false);
   loaderRef.current = loader;
 
   const load = useCallback(async ({ silent = false } = {}) => {
+    if (requestInFlightRef.current) return null;
+    requestInFlightRef.current = true;
     setState((previous) => ({
       ...previous,
-      status: silent || previous.data ? 'refreshing' : 'loading',
-      error: null,
+      status: silent ? previous.status : previous.data ? 'refreshing' : 'loading',
+      error: silent ? previous.error : null,
     }));
 
     try {
@@ -32,13 +35,21 @@ export const useAsyncData = (loader, key, { enabled = true } = {}) => {
         error: describeApiError(error),
       }));
       return null;
+    } finally {
+      requestInFlightRef.current = false;
     }
   }, []);
 
   useEffect(() => {
     if (!enabled) return;
     load();
-  }, [key, enabled, load]);
+    if (refreshMs < 1) return;
+
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') load({ silent: true });
+    }, refreshMs);
+    return () => window.clearInterval(timer);
+  }, [key, enabled, load, refreshMs]);
 
   return { ...state, reload: load };
 };

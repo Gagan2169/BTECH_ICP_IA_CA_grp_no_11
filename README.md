@@ -495,17 +495,18 @@ Invoke-RestMethod -Uri "$base/dashboard" -Headers $h
 **`401 UNAUTHORIZED` on a protected route** — missing/expired token, or `JWT_SECRET` changed since
 the token was issued.
 
-**CORS error in the browser** — `CLIENT_URL` must match the frontend origin
-(`http://localhost:5173` by default).
+**CORS error in the browser** — `CLIENT_URL` must match the frontend origin in production.
+During local development, `localhost` and `127.0.0.1` on Vite ports 5173–5199 are allowed.
 
 **WhatsApp QR never appears** — check the server log for `WhatsApp failed to start`; the reason is
 also in `GET /whatsapp/status` as `lastError`. Puppeteer needs a working Chrome download from the
 `npm install`. On a machine without a display, run with `WHATSAPP_AUTO_START=false` and start the bot
 elsewhere.
 
-**The bot ignores my messages** — `WHATSAPP_OWNER_NUMBER` must match the sender's digits with
-country code, no `+`. For self-chat, it must also match the linked account; check the self-chat
-status on the WhatsApp page.
+**The bot ignores my messages** — `WHATSAPP_OWNER_NUMBER` must match the sending phone's digits
+with country code, no `+`. For a separate mobile and bot number, configure the mobile sender, not
+the linked bot number. On the WhatsApp page, check the inbound event count and latest skipped
+reason; for self-chat, the owner number must also match the linked account.
 
 **Status is `auth_failure`** — the saved session is invalid. `POST /whatsapp/logout`, restart, and
 scan the fresh QR.
@@ -539,7 +540,7 @@ integer paise and are formatted with Indian digit grouping only at the edge.
 | Contacts | `/contacts` | Every customer with balance direction, latest entry, search, balance filters, add/edit |
 | Customer ledger | `/contacts/:id` | Balance plaque, four lifetime totals, history with reversal actions, manual transaction entry, archive |
 | Transactions | `/ledger` | All transactions with customer/amount/type/date filters, sort and paging |
-| Voice logs | `/voice-logs` | Every message the AI read, its transcript, extraction, timings, error and (when retained) secure audio |
+| Voice logs | `/voice-logs` | WhatsApp text and voice counts, message history, transcript, extraction, timings, errors and (when retained) secure audio |
 | Pending actions | `/pending-actions` | Queue plus review workspace: source message, editable proposal, confirm/edit/reject |
 | WhatsApp | `/whatsapp` | Connection state, linked number, last message, last successful processing, QR/pairing, test message |
 | Settings | `/settings` | Account, backend connection, integrations, diagnostics |

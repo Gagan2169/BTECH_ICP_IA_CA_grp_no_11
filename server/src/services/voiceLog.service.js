@@ -105,7 +105,7 @@ const list = async ({ ownerId, group, status, search, page = 1, limit = 25 }) =>
   const currentPage = Math.max(1, Math.floor(Number(page) || 1));
   const owner = toObjectId(ownerId, 'ownerId');
 
-  const [logs, total, statusRows] = await Promise.all([
+  const [logs, total, [aggregatedCounts]] = await Promise.all([
     VoiceLog.find(filter)
       .sort({ receivedAt: -1, createdAt: -1 })
       .skip((currentPage - 1) * safeLimit)
@@ -114,16 +114,33 @@ const list = async ({ ownerId, group, status, search, page = 1, limit = 25 }) =>
     VoiceLog.countDocuments(filter),
     VoiceLog.aggregate([
       { $match: { ownerId: owner } },
-      { $group: { _id: '$status', count: { $sum: 1 } } },
+      {
+        $facet: {
+          statusRows: [{ $group: { _id: '$status', count: { $sum: 1 } } }],
+          messageRows: [
+            { $match: { source: 'WHATSAPP' } },
+            { $group: { _id: '$kind', count: { $sum: 1 } } },
+          ],
+        },
+      },
     ]),
   ]);
 
+  const statusRows = aggregatedCounts?.statusRows ?? [];
+  const messageRows = aggregatedCounts?.messageRows ?? [];
   const counts = { all: 0, successful: 0, failed: 0, pending: 0 };
   statusRows.forEach((row) => {
     counts.all += row.count;
     if (GROUPS.successful.includes(row._id)) counts.successful += row.count;
     else if (GROUPS.failed.includes(row._id)) counts.failed += row.count;
     else if (GROUPS.pending.includes(row._id)) counts.pending += row.count;
+  });
+
+  const messageCounts = { total: 0, text: 0, voice: 0 };
+  messageRows.forEach((row) => {
+    if (row._id !== 'text' && row._id !== 'voice') return;
+    messageCounts[row._id] = row.count;
+    messageCounts.total += row.count;
   });
 
   return {
@@ -134,6 +151,7 @@ const list = async ({ ownerId, group, status, search, page = 1, limit = 25 }) =>
     limit: safeLimit,
     hasMore: currentPage * safeLimit < total,
     counts,
+    messageCounts,
   };
 };
 

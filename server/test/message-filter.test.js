@@ -24,6 +24,22 @@ test('ignores outgoing messages unless explicitly verified as owner self-chat', 
   assert.equal(accepted.kind, 'voice');
 });
 
+test('accepts incoming text from the configured owner phone', () => {
+  const filter = createMessageFilter({ ownerNumber: OWNER_NUMBER });
+  const message = makeMessage({
+    fromMe: false,
+    from: `${OWNER_NUMBER}@c.us`,
+    to: '919999999999@c.us',
+    type: 'chat',
+    body: 'Ramesh ka balance batao',
+    id: { _serialized: 'message-incoming-text-1' },
+  });
+
+  const result = filter.evaluate(message);
+  assert.equal(result.accepted, true);
+  assert.equal(result.kind, 'text');
+});
+
 test('self-chat authorization still rejects messages sent to a different number', () => {
   const filter = createMessageFilter({ ownerNumber: OWNER_NUMBER });
   const message = makeMessage({

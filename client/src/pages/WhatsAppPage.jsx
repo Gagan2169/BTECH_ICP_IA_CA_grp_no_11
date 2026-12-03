@@ -27,6 +27,18 @@ const CONNECTION_LABELS = {
   unavailable: 'WhatsApp module unavailable',
 };
 
+const IGNORED_MESSAGE_LABELS = {
+  EMPTY_MESSAGE: 'The received message was empty.',
+  FROM_SELF: 'It was sent from the linked bot account, not an authorized self-chat.',
+  GROUP_MESSAGE: 'This came from a group chat. Munim only processes direct chats; send the command privately to the linked WhatsApp number.',
+  STATUS_BROADCAST: 'Status broadcasts are not processed.',
+  OWNER_NOT_CONFIGURED: 'No owner phone is configured.',
+  UNAUTHORIZED_SENDER: 'Sender number does not match WHATSAPP_OWNER_NUMBER. For another phone, configure that sender; for self-chat, it must match the linked number.',
+  UNSUPPORTED_TYPE: 'This message type is not supported.',
+  MISSING_MESSAGE_ID: 'WhatsApp did not provide a message ID.',
+  DUPLICATE: 'This message was already processed.',
+};
+
 export const WhatsAppPage = () => {
   const toast = useToast();
   const { data, status, error, reload } = useWhatsAppActivity();
@@ -114,8 +126,10 @@ export const WhatsAppPage = () => {
             {isConnected ? (
               <p className="mt-1 text-[11.5px] text-ink/45">
                 {connection.selfChatEnabled
-                  ? 'Self-chat commands are enabled for this number.'
-                  : 'Send commands from the configured owner phone.'}
+                  ? 'Self-chat is enabled for the linked account. Messages from another phone must still match WHATSAPP_OWNER_NUMBER.'
+                  : connection.ownerConfigured
+                    ? 'Self-chat requires WHATSAPP_OWNER_NUMBER to match the linked number. For another phone, configure that sender number.'
+                    : 'Set WHATSAPP_OWNER_NUMBER to the sending phone, then restart the server.'}
               </p>
             ) : null}
             {connection?.connectedAt ? (
@@ -140,6 +154,9 @@ export const WhatsAppPage = () => {
             ) : (
               <p className="mt-1.5 text-[13px] text-ink/45">No message stored yet</p>
             )}
+            <p className="mt-1 text-[11px] text-ink/40">
+              Events seen since restart: {connection?.incomingEventCount ?? 0} · skipped: {connection?.ignoredMessageCount ?? 0}
+            </p>
           </div>
 
           <div className="px-5 py-4">
@@ -161,6 +178,16 @@ export const WhatsAppPage = () => {
             </p>
           </div>
         </div>
+
+        {connection?.lastIgnoredMessage ? (
+          <p className="border-t border-rule bg-debit-soft px-5 py-2.5 text-[11.5px] leading-relaxed text-ink/70">
+            Latest skipped message: {IGNORED_MESSAGE_LABELS[connection.lastIgnoredMessage.reason] ?? connection.lastIgnoredMessage.reason}
+            {' '}Received {formatDateTime(connection.lastIgnoredMessage.receivedAt) ?? 'recently'}.
+            {connection.ignoredMessageCount
+              ? ` ${connection.ignoredMessageCount} skipped since the server started.`
+              : ''}
+          </p>
+        ) : null}
 
         {connection?.lastError ? (
           <p className="border-t border-rule bg-scarlet-soft px-5 py-2.5 text-[11.5px] leading-relaxed text-scarlet-deep">

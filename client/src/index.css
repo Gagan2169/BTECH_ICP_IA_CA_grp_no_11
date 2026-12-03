@@ -8,6 +8,28 @@
   font-display: swap;
 }
 
+.landing-page {
+  --color-paper: #ffffff;
+  --color-paper-soft: #f5f7fb;
+  --color-ink: #111827;
+  --color-ink-muted: #566071;
+  --color-rule: #e2e7ef;
+  --color-brand: #2563eb;
+  --color-brand-deep: #1d4ed8;
+  --color-brand-soft: #eaf1ff;
+  --color-credit: #1a6b45;
+  --color-credit-soft: #eff7f2;
+  min-height: 100vh;
+  background-color: #ffffff;
+  color: #111827;
+}
+
+.landing-gradient {
+  background:
+    radial-gradient(ellipse 115% 42% at 50% 46%, rgb(37 99 235 / 0.78) 0%, rgb(37 99 235 / 0.34) 46%, transparent 82%),
+    linear-gradient(180deg, #030508 0%, #030508 33%, #0b1424 45%, #123569 56%, #ffffff 76%, #ffffff 100%);
+}
+
 .font-display {
   font-weight: 900;
   font-style: italic;

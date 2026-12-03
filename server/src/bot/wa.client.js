@@ -12,6 +12,7 @@ const {
   createMessageFilter,
   getMessageId,
   normalizeNumber,
+  REASONS,
 } = require('./filters');
 
 const {
@@ -96,6 +97,17 @@ let connectedAt = null;
 let lastError = null;
 
 let whatsappState = null;
+let incomingEventCount = 0;
+let ignoredMessageCount = 0;
+let lastIgnoredMessage = null;
+
+const recordIgnoredMessage = (reason) => {
+  ignoredMessageCount += 1;
+  lastIgnoredMessage = {
+    reason,
+    receivedAt: new Date().toISOString(),
+  };
+};
 
 /**
  * Stores the pending phone-number pairing information.
@@ -358,6 +370,10 @@ const getWhatsAppStatus = () => {
     // Indicates whether the owner number is configured.
     ownerConfigured: Boolean(config.whatsappOwnerNumber),
 
+    incomingEventCount,
+    ignoredMessageCount,
+    lastIgnoredMessage,
+
     // Indicates whether a QR code is currently available.
     qrAvailable: Boolean(currentQrDataUrl),
 
@@ -609,12 +625,14 @@ const scheduleReconnect = () => {
  */
 
 const handleIncomingMessage = async (message, options = {}) => {
+  incomingEventCount += 1;
 
   // Evaluate the incoming message.
   const decision = messageFilter.evaluate(message, options);
 
   // Ignore messages that do not pass the filter.
   if (!decision.accepted) {
+    recordIgnoredMessage(decision.reason);
 
     console.log(
       `  ⤫ WhatsApp message ignored: ${decision.reason}`,
@@ -846,8 +864,15 @@ const attachClientEvents = (waClient) => {
       linkedNumber === ownerNumber &&
       selfChatNumber === linkedNumber;
 
-    if (!isOwnerSelfChat) return;
+    if (!linkedNumber || selfChatNumber !== linkedNumber) return;
     if (consumeBotSentMessage(message) || consumePendingBotMessage(message)) return;
+    if (!isOwnerSelfChat) {
+      incomingEventCount += 1;
+      recordIgnoredMessage(
+        ownerNumber ? REASONS.UNAUTHORIZED_SENDER : REASONS.OWNER_NOT_CONFIGURED,
+      );
+      return;
+    }
 
     setImmediate(() => {
       handleIncomingMessage(message, { ownerSelfChat: true }).catch((error) => {

@@ -8,6 +8,7 @@ export const useVoiceLogs = ({ group = 'all', search = '', page = 1, limit = 25 
   return useAsyncData(
     () => listVoiceLogs({ group: group === 'all' ? '' : group, search, page, limit }),
     key,
+    { refreshMs: 5000 },
   );
 };
 

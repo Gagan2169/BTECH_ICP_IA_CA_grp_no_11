@@ -76,6 +76,19 @@ const allowedOrigins = [
   'http://127.0.0.1:5173',
 ];
 
+const isLocalDevelopmentOrigin = (origin) => {
+  if (config.isProduction) return false;
+
+  try {
+    const url = new URL(origin);
+    const isLoopback = ['localhost', '127.0.0.1'].includes(url.hostname);
+    const port = Number(url.port);
+    return url.protocol === 'http:' && isLoopback && port >= 5173 && port <= 5199;
+  } catch {
+    return false;
+  }
+};
+
 
 // --------------------------------------------------
 // SECURITY MIDDLEWARE
@@ -126,7 +139,7 @@ app.use(
       }
 
       // Allow requests from configured frontend origins.
-      if (allowedOrigins.includes(origin)) {
+      if (allowedOrigins.includes(origin) || isLocalDevelopmentOrigin(origin)) {
         return callback(null, true);
       }
 
