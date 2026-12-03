@@ -8,7 +8,7 @@ const DEFAULTS = {
   port: 5000,
   clientUrl: 'http://localhost:5173',
   jwtExpiresIn: '7d',
-  ollamaUrl: 'http://localhost:11434',
+  ollamaUrl: 'http://localhost:1120',
   ollamaModel: 'qwen2.5:3b',
   whatsappSessionPath: '.wwebjs_auth',
   whatsappMediaPath: '.wwebjs_media',

@@ -5,21 +5,21 @@ const path = require('path');
 const { OLLAMA_FORMAT, normalizeLlmOutput } = require('./schema');
 
 /**
- * Local LLM extraction via Ollama (http://localhost:11434). No cloud APIs.
+ * Local LLM extraction via Ollama (http://localhost:1120). No cloud APIs.
  *
  * Uses Ollama structured outputs: the JSON schema is passed as `format`, so
  * the model is grammar-constrained to emit valid JSON with our fields.
  * Output is then validated/cleaned with Zod (schema.normalizeLlmOutput).
  *
  * Env:
- *   OLLAMA_URL          default http://127.0.0.1:11434
+ *   OLLAMA_URL          default http://localhost:1120
  *   OLLAMA_MODEL        default qwen2.5:7b-instruct
  *   OLLAMA_TIMEOUT_MS   default 60000
  *   OLLAMA_KEEP_ALIVE   default 30m  (keep model in RAM between voice notes)
  */
 
 const CONFIG = {
-  url: (process.env.OLLAMA_URL || 'http://127.0.0.1:11434').replace(/\/$/, ''),
+  url: (process.env.OLLAMA_URL || 'http://localhost:1120').replace(/\/$/, ''),
   model: process.env.OLLAMA_MODEL || 'qwen2.5:7b-instruct',
   timeoutMs: parseInt(process.env.OLLAMA_TIMEOUT_MS || '60000', 10),
   keepAlive: process.env.OLLAMA_KEEP_ALIVE || '30m',

@@ -45,9 +45,43 @@ INITIAL_PROMPT = os.environ.get(
     "Dedh sau, dhai hazaar, saade teen sau. रमेश को 500 रुपये उधार दिए।",
 )
 
+def cuda_problem(message):
+    """True when the error means the GPU runtime is missing or unusable."""
+    text = str(message).lower()
+    return any(
+        marker in text
+        for marker in ("cublas", "cudnn", "cuda", "cannot be loaded", "nvidia")
+    )
+
+
+model = None
+
+
+def build(device, compute):
+    return WhisperModel(MODEL, device=device, compute_type=compute, cpu_threads=THREADS)
+
+
+def load_model():
+    """Load the model, falling back to CPU when device=auto/cuda is unusable.
+
+    Machines without the CUDA runtime (or with a partial toolkit) otherwise fail
+    with "cublas64_12.dll is not found" on every single voice note.
+    """
+    global model, DEVICE, COMPUTE
+    try:
+        model = build(DEVICE, COMPUTE)
+    except Exception as e:  # noqa: BLE001
+        if DEVICE in ("auto", "cuda") and cuda_problem(e):
+            log(f"device={DEVICE} unusable ({e}); retrying on cpu/int8")
+            DEVICE, COMPUTE = "cpu", "int8"
+            model = build(DEVICE, COMPUTE)
+        else:
+            raise
+
+
 t0 = time.time()
 try:
-    model = WhisperModel(MODEL, device=DEVICE, compute_type=COMPUTE, cpu_threads=THREADS)
+    load_model()
 except Exception as e:  # noqa: BLE001
     emit({"ready": False, "error": f"Failed to load model {MODEL}: {e}"})
     sys.exit(1)
@@ -55,8 +89,8 @@ log(f"model={MODEL} device={DEVICE} compute={COMPUTE} loaded in {time.time() - t
 
 
 def run(path, language):
-    segments, info = model.transcribe(
-        path,
+    global DEVICE, COMPUTE
+    params = dict(
         language=language,
         task="transcribe",
         beam_size=BEAM,
@@ -66,8 +100,21 @@ def run(path, language):
         condition_on_previous_text=False,
         temperature=[0.0, 0.2, 0.4],
     )
-    segs = list(segments)  # generator — actually runs decoding
-    return segs, info
+
+    try:
+        segments, info = model.transcribe(path, **params)
+        segs = list(segments)  # generator — actually runs decoding
+        return segs, info
+    except Exception as e:  # noqa: BLE001
+        # A GPU runtime can also fail only once decoding starts.
+        if DEVICE != "cpu" and cuda_problem(e):
+            log(f"decoding failed on {DEVICE} ({e}); switching to cpu/int8 once")
+            DEVICE, COMPUTE = "cpu", "int8"
+            load_model()
+            segments, info = model.transcribe(path, **params)
+            segs = list(segments)
+            return segs, info
+        raise
 
 
 def transcribe(req):

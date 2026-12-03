@@ -20,7 +20,9 @@ const voiceLogSchema = new mongoose.Schema(
   {
     ownerId: { type: mongoose.Schema.Types.ObjectId, ref: 'Owner', required: true, index: true },
     contactId: { type: mongoose.Schema.Types.ObjectId, ref: 'Contact', default: null },
+    source: { type: String, enum: ['WHATSAPP', 'DASHBOARD'], default: 'WHATSAPP' },
     waMessageId: { type: String, trim: true, default: null },
+    idempotencyKey: { type: String, trim: true, default: null },
     kind: { type: String, enum: ['voice', 'text'], required: true },
     senderNumber: { type: String, trim: true, default: null },
     audio: {
@@ -41,6 +43,7 @@ const voiceLogSchema = new mongoose.Schema(
       confidence: { type: Number, default: null },
       name: { type: String, default: null },
       contactName: { type: String, default: null },
+      contactCreated: { type: Boolean, default: false },
       amountPaise: { type: Number, default: null },
       amountSource: { type: String, default: null },
       note: { type: String, default: null },
@@ -54,6 +57,7 @@ const voiceLogSchema = new mongoose.Schema(
       index: true,
     },
     errorMessage: { type: String, default: null, maxlength: 1000 },
+    replyText: { type: String, default: null, maxlength: 2000 },
     entryId: { type: mongoose.Schema.Types.ObjectId, ref: 'Entry', default: null },
     pendingActionId: { type: mongoose.Schema.Types.ObjectId, ref: 'PendingAction', default: null },
     receivedAt: { type: Date, default: Date.now },
@@ -80,6 +84,10 @@ voiceLogSchema.index({ ownerId: 1, status: 1, receivedAt: -1 });
 voiceLogSchema.index(
   { ownerId: 1, waMessageId: 1 },
   { unique: true, partialFilterExpression: { waMessageId: { $type: 'string' } } },
+);
+voiceLogSchema.index(
+  { ownerId: 1, idempotencyKey: 1 },
+  { unique: true, partialFilterExpression: { idempotencyKey: { $type: 'string' } } },
 );
 
 const VoiceLog = mongoose.model('VoiceLog', voiceLogSchema);

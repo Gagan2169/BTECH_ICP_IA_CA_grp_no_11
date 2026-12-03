@@ -3,8 +3,9 @@ const { sendSuccess } = require('../utils/apiResponse');
 
 /**
  * GET /api/v1/health/ai
- * Reports whether the local pipeline can actually run (ffmpeg + Ollama model).
- * Deliberately does not load Whisper: that would download a model.
+ * Reports whether the local pipeline can actually run: ffmpeg, the Ollama model
+ * and the speech-to-text environment. Whisper is not loaded (that would
+ * download a model) unless ?deep=true is passed.
  */
 const aiHealthCheck = async (req, res) => {
   let pipeline = null;
@@ -18,7 +19,10 @@ const aiHealthCheck = async (req, res) => {
     );
   }
 
-  const result = await pipeline.healthCheck({ includeStt: false });
+  const result = await pipeline.healthCheck({
+    includeStt: true,
+    deep: String(req.query.deep) === 'true',
+  });
 
   return sendSuccess(
     res,

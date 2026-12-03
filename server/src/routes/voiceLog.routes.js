@@ -1,5 +1,5 @@
 const { Router } = require('express');
-const { listLogs, getLog, streamAudio } = require('../controllers/voiceLog.controller');
+const { listLogs, getLog, streamAudio, reprocessLog } = require('../controllers/voiceLog.controller');
 const { requireAuth } = require('../middleware/auth.middleware');
 
 const router = Router();
@@ -10,5 +10,6 @@ router.use(requireAuth);
 router.get('/', listLogs);
 router.get('/:id', getLog);
 router.get('/:id/audio', streamAudio);
+router.post('/:id/reprocess', reprocessLog);
 
 module.exports = router;

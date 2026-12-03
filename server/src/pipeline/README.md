@@ -32,7 +32,7 @@ sudo apt install ffmpeg            # macOS: brew install ffmpeg | Windows: winge
 # 2. Ollama (local LLM)
 curl -fsSL https://ollama.com/install.sh | sh     # or the installer from ollama.com
 ollama pull qwen2.5:7b-instruct    # good Hindi/Hinglish; low RAM: qwen2.5:3b-instruct
-ollama serve                       # listens on 127.0.0.1:11434
+ollama serve                       # default port is 11434; Docker may publish another host port
 
 # 3. faster-whisper (local STT)
 cd server
@@ -45,6 +45,7 @@ npm install zod
 ```
 
 Node ≥ 18 (uses built-in `fetch`). Ollama ≥ 0.5 (structured outputs).
+For this project's Docker setup, set `OLLAMA_URL=http://localhost:1120` in `server/.env`.
 The first STT call downloads the Whisper model (~500 MB for `small`).
 
 **Model choice for Hindi:** `small` is fast on CPU but makes Hindi mistakes; `medium` (CPU, int8) or

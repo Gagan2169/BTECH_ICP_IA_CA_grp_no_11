@@ -24,3 +24,12 @@ export const fetchVoiceAudioUrl = async (logId) => {
   const { data } = await api.get(`/voice-logs/${logId}/audio`, { responseType: 'blob' });
   return URL.createObjectURL(data);
 };
+
+/**
+ * POST /voice-logs/:id/reprocess — runs the retained audio through the AI
+ * pipeline again. Used when the server was missing a local tool the first time.
+ */
+export const reprocessVoiceLog = async (logId) => {
+  const { data } = await api.post(`/voice-logs/${logId}/reprocess`);
+  return data.data.log;
+};

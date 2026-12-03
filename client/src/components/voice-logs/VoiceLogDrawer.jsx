@@ -1,13 +1,13 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Download, Volume2 } from 'lucide-react';
+import { Download, RotateCw, Volume2 } from 'lucide-react';
 import { Button } from '../ui/Button';
 import { Drawer } from '../ui/Drawer';
 import { Amount } from '../ui/Amount';
 import { intentLabel, voiceStatus } from '../../constants/voiceLogs';
 import { formatDateTime, formatDuration } from '../../lib/date';
 import { describeApiError } from '../../lib/apiError';
-import { fetchVoiceAudioUrl } from '../../lib/voiceLogsApi';
+import { fetchVoiceAudioUrl, reprocessVoiceLog } from '../../lib/voiceLogsApi';
 
 const Row = ({ label, value, mono = false }) => (
   <div className="grid grid-cols-[132px_minmax(0,1fr)] items-baseline gap-3 border-b border-rule py-2.5 last:border-0">
@@ -22,10 +22,12 @@ const Row = ({ label, value, mono = false }) => (
  * Complete processing detail for one message. The audio is fetched with the
  * bearer token and played from a blob URL, so the file is never public.
  */
-export const VoiceLogDrawer = ({ log, open, onClose }) => {
+export const VoiceLogDrawer = ({ log, open, onClose, onProcessed }) => {
   const [audioUrl, setAudioUrl] = useState(null);
   const [audioError, setAudioError] = useState(null);
   const [isLoadingAudio, setIsLoadingAudio] = useState(false);
+  const [isReprocessing, setIsReprocessing] = useState(false);
+  const [reprocessError, setReprocessError] = useState(null);
 
   useEffect(() => {
     setAudioUrl((current) => {
@@ -33,6 +35,8 @@ export const VoiceLogDrawer = ({ log, open, onClose }) => {
       return null;
     });
     setAudioError(null);
+    setReprocessError(null);
+    setIsReprocessing(false);
   }, [log?.id]);
 
   if (!log) return null;
@@ -48,6 +52,19 @@ export const VoiceLogDrawer = ({ log, open, onClose }) => {
       setAudioError(describeApiError(error));
     } finally {
       setIsLoadingAudio(false);
+    }
+  };
+
+  const runAgain = async () => {
+    setIsReprocessing(true);
+    setReprocessError(null);
+    try {
+      const updated = await reprocessVoiceLog(log.id);
+      if (onProcessed) onProcessed(updated);
+    } catch (error) {
+      setReprocessError(describeApiError(error));
+    } finally {
+      setIsReprocessing(false);
     }
   };
 
@@ -96,7 +113,9 @@ export const VoiceLogDrawer = ({ log, open, onClose }) => {
 
         <dl>
           <Row label="Sender" value={log.senderNumber || '—'} mono />
+          <Row label="Source" value={log.source === 'DASHBOARD' ? 'Dashboard microphone' : 'WhatsApp'} />
           <Row label="Customer" value={log.contactName || log.ai.contactName || log.ai.name || 'Unmatched'} />
+          {log.ai.contactCreated ? <Row label="Customer created" value="Yes — add a phone number from Contacts" /> : null}
           <Row label="Message id" value={log.waMessageId || '—'} mono />
         </dl>
       </section>
@@ -148,6 +167,28 @@ export const VoiceLogDrawer = ({ log, open, onClose }) => {
           <div className="mt-3 border border-scarlet/30 bg-scarlet-soft px-3 py-2.5">
             <p className="text-[10.5px] font-semibold uppercase tracking-[0.05em] text-scarlet-deep">Error</p>
             <p className="mt-1 break-words text-[12px] leading-relaxed text-scarlet-deep">{log.errorMessage}</p>
+          </div>
+        ) : null}
+
+        {log.kind === 'voice' && log.status === 'FAILED' && log.audio.available ? (
+          <div className="mt-3 border-t border-rule pt-3">
+            <p className="text-[11.5px] leading-relaxed text-ink/45">
+              The recording is still on the server. Once the missing tool is installed, process it again instead of
+              sending it from WhatsApp a second time.
+            </p>
+            <div className="mt-2">
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={runAgain}
+                isLoading={isReprocessing}
+                disabled={isReprocessing}
+              >
+                <RotateCw className="size-3.5" aria-hidden="true" />
+                Process again
+              </Button>
+            </div>
+            {reprocessError ? <p className="mt-2 text-[11.5px] text-scarlet-deep">{reprocessError}</p> : null}
           </div>
         ) : null}
       </section>

@@ -5,10 +5,13 @@ const { Contact, Owner, VoiceLog } = require('../models');
 const { VOICE_LOG_STATUS } = require('../models/VoiceLog');
 const { PENDING_REASONS } = require('../models/PendingAction');
 const { config } = require('../config/env');
+const { canAutoCreateCustomer } = require('../pipeline/newCustomerPolicy');
 const { normalizeNumber } = require('../bot/filters');
 const replies = require('../bot/replies');
 const ledgerService = require('./ledger.service');
 const pendingActionService = require('./pendingAction.service');
+const voiceLogService = require('./voiceLog.service');
+const AppError = require('../utils/AppError');
 
 /**
  * The integration point between WhatsApp, the local AI pipeline and the ledger.
@@ -41,6 +44,11 @@ const REPLY = {
 const rupees = (paise) => `₹${(Number(paise || 0) / 100).toLocaleString('en-IN')}`;
 const rupeesToPaise = (amount) =>
   amount === null || amount === undefined ? null : Math.round(Number(amount) * 100);
+const configuredAutoThreshold = Number.parseFloat(process.env.DECIDE_AUTO_THRESHOLD || '0.85');
+const AUTO_CREATE_CONTACT_THRESHOLD = Number.isFinite(configuredAutoThreshold)
+  ? configuredAutoThreshold
+  : 0.85;
+const escapeRegex = (value) => String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /**
  * The bot is linked to one shop. A missing owner id is only safe to infer when
@@ -129,8 +137,8 @@ const createProposalFrom = async ({ owner, log, result, amountPaise }) => {
   return pendingActionService.createProposal({
     ownerId: owner._id,
     voiceLogId: log._id,
-    waMessageId: log.waMessageId || null,
-    senderNumber: log.senderNumber || null,
+    waMessageId: log.waMessageId || (log.idempotencyKey ? `dashboard:${log.idempotencyKey}` : null),
+    senderNumber: log.source === 'DASHBOARD' ? null : log.senderNumber || null,
     reasonCode: mapReason({ decision, amountPaise }),
     proposed: {
       contactId: entities.contactId || null,
@@ -255,20 +263,60 @@ const run = async ({ owner, log, text, audioPath }) => {
       stt: sttMeta || {},
     });
 
+    // Keep the model and total timings for the review screen.
+    if (result.debug?.timings) {
+      await updateLog(log._id, {
+        'timings.llm': result.debug.timings.llm ?? null,
+        'timings.total': Date.now() - startedAt,
+      });
+    }
+
     if (!result.ok) {
       const reason = result.error || 'AI parsing failed';
-      await finish(log, VOICE_LOG_STATUS.FAILED, { errorMessage: reason }, startedAt);
+      await finish(
+        log,
+        VOICE_LOG_STATUS.FAILED,
+        { errorMessage: reason, replyText: REPLY.aiUnavailable },
+        startedAt,
+      );
       return { handled: false, reply: REPLY.aiUnavailable, error: reason };
     }
 
     const { decision, intent, entities } = result;
     const amountPaise = rupeesToPaise(entities.amount);
+    let contactCreated = false;
+
+    const canCreateNamedContact =
+      MONEY_INTENTS.includes(intent) &&
+      canAutoCreateCustomer({
+        decision,
+        entities,
+        amountPaise,
+        threshold: AUTO_CREATE_CONTACT_THRESHOLD,
+      });
+
+    if (canCreateNamedContact) {
+      const name = entities.name.trim();
+      const existingContact = await Contact.findOne({
+        ownerId: owner._id,
+        isActive: true,
+        name: new RegExp(`^${escapeRegex(name)}$`, 'i'),
+      });
+      const contact = existingContact || await Contact.create({ ownerId: owner._id, name });
+      entities.contactId = String(contact._id);
+      entities.contactName = contact.name;
+      contactCreated = !existingContact;
+      decision.action = 'AUTO_EXECUTE';
+      decision.requiresConfirmation = false;
+      decision.replyText = `${contact.name} ka naya khata bana diya hai.`;
+    }
 
     const aiSnapshot = {
       intent,
       confidence: decision.confidence,
       name: entities.name ?? null,
       contactName: entities.contactName ?? null,
+      contactCreated,
       amountPaise,
       amountSource: entities.amountSource,
       note: entities.note ?? null,
@@ -287,30 +335,44 @@ const run = async ({ owner, log, text, audioPath }) => {
           type: intent,
           amountPaise,
           note: entities.note ?? '',
-          source: 'WHATSAPP',
+          source: log.source === 'DASHBOARD' ? 'DASHBOARD' : 'WHATSAPP',
           by: 'AI',
-          externalId: log.waMessageId ? `wa:${log.waMessageId}` : undefined,
+          externalId: log.waMessageId
+            ? `wa:${log.waMessageId}`
+            : log.idempotencyKey
+              ? `dashboard:${log.idempotencyKey}`
+              : undefined,
         });
+
+        const reply = [
+          decision.replyText,
+          replies.updatedBalance(entities.contactName || entities.name, applied.balancePaise),
+        ].filter(Boolean).join('\n');
 
         await finish(
           log,
           VOICE_LOG_STATUS.COMPLETED,
-          { contactId: entities.contactId, ai: aiSnapshot, entryId: applied.entry.id },
+          {
+            contactId: entities.contactId,
+            ai: aiSnapshot,
+            entryId: applied.entry.id,
+            replyText: reply,
+          },
           startedAt,
         );
 
         return {
           handled: true,
-          reply: [
-            decision.replyText,
-            replies.updatedBalance(entities.contactName || entities.name, applied.balancePaise),
-          ].filter(Boolean).join('\n'),
+          reply,
           entryId: applied.entry.id,
           duplicated: applied.duplicated,
         };
       }
 
       const proposal = await createProposalFrom({ owner, log, result, amountPaise });
+      const reply = contactCreated
+        ? `${entities.contactName} ko naya customer bana diya hai. Entry ko Pending Actions mein confirm karein; phone number baad mein Contacts mein add karein.`
+        : `${decision.replyText} ${REPLY.staged}`;
 
       await finish(
         log,
@@ -319,14 +381,17 @@ const run = async ({ owner, log, text, audioPath }) => {
           contactId: entities.contactId || null,
           ai: aiSnapshot,
           pendingActionId: proposal._id,
+          replyText: reply,
         },
         startedAt,
       );
 
       return {
         handled: true,
-        reply: `${decision.replyText} ${REPLY.staged}`,
+        reply,
         pendingActionId: String(proposal._id),
+        contactId: entities.contactId || null,
+        contactCreated,
       };
     }
 
@@ -335,7 +400,7 @@ const run = async ({ owner, log, text, audioPath }) => {
       await finish(
         log,
         VOICE_LOG_STATUS.COMPLETED,
-        { ai: aiSnapshot, contactId: entities.contactId || null },
+        { ai: aiSnapshot, contactId: entities.contactId || null, replyText: reply },
         startedAt,
       );
       return { handled: true, reply };
@@ -343,22 +408,33 @@ const run = async ({ owner, log, text, audioPath }) => {
 
     if (intent === 'LIST_DUES') {
       const reply = await answerDues(owner);
-      await finish(log, VOICE_LOG_STATUS.COMPLETED, { ai: aiSnapshot }, startedAt);
+      await finish(log, VOICE_LOG_STATUS.COMPLETED, { ai: aiSnapshot, replyText: reply }, startedAt);
       return { handled: true, reply };
     }
 
     // Contact management, undo and reminders are not part of this build.
+    const reply = REPLY.unsupported;
     await finish(
       log,
       VOICE_LOG_STATUS.FAILED,
-      { ai: aiSnapshot, errorMessage: `Intent ${intent} is not handled by this build` },
+      {
+        ai: aiSnapshot,
+        errorMessage: `Intent ${intent} is not handled by this build`,
+        replyText: reply,
+      },
       startedAt,
     );
-    return { handled: false, reply: REPLY.unsupported };
+    return { handled: false, reply };
   } catch (error) {
-    await finish(log, VOICE_LOG_STATUS.FAILED, { errorMessage: error.message }, startedAt);
+    const reply = replies.processingFailed();
+    await finish(
+      log,
+      VOICE_LOG_STATUS.FAILED,
+      { errorMessage: error.message, replyText: reply },
+      startedAt,
+    );
     console.error(`  ✖ WhatsApp processing failed: ${error.message}`);
-    return { handled: false, reply: replies.processingFailed(), error: error.message };
+    return { handled: false, reply, error: error.message };
   }
 };
 
@@ -411,6 +487,177 @@ const processVoiceNote = async (payload = {}) => {
   return run({ owner, log, audioPath: payload.audioPath });
 };
 
+const processDashboardVoiceNote = async ({
+  ownerId,
+  audioPath,
+  fileName,
+  mimetype,
+  sizeBytes,
+  idempotencyKey,
+} = {}) => {
+  const owner = await Owner.findById(ownerId).select('_id name').lean();
+  if (!owner) {
+    throw AppError.notFound('OWNER_NOT_FOUND', 'Authenticated owner account was not found');
+  }
+
+  const existing = await VoiceLog.findOne({ ownerId: owner._id, idempotencyKey });
+  if (existing) {
+    const processing = [
+      VOICE_LOG_STATUS.RECEIVED,
+      VOICE_LOG_STATUS.TRANSCRIBING,
+      VOICE_LOG_STATUS.TRANSCRIBED,
+      VOICE_LOG_STATUS.PROCESSING,
+    ].includes(existing.status);
+    return {
+      logId: String(existing._id),
+      status: existing.status,
+      transcript: existing.transcript?.text ?? '',
+      reply: existing.replyText || (processing
+        ? 'This recording is already being processed.'
+        : existing.errorMessage || 'This recording was already processed.'),
+      pendingActionId: existing.pendingActionId ? String(existing.pendingActionId) : null,
+      contactId: existing.contactId ? String(existing.contactId) : null,
+      contactCreated: Boolean(existing.ai?.contactCreated),
+      error: existing.errorMessage || null,
+      processing,
+      duplicated: true,
+    };
+  }
+
+  let log;
+  try {
+    log = await VoiceLog.create({
+      ownerId: owner._id,
+      source: 'DASHBOARD',
+      idempotencyKey,
+      kind: 'voice',
+      senderNumber: 'Dashboard microphone',
+      audio: {
+        fileName,
+        mimetype,
+        sizeBytes,
+        retained: true,
+      },
+      status: VOICE_LOG_STATUS.RECEIVED,
+      receivedAt: new Date(),
+    });
+  } catch (error) {
+    if (error.code !== 11000) throw error;
+    const duplicate = await VoiceLog.findOne({ ownerId: owner._id, idempotencyKey });
+    if (!duplicate) throw error;
+    const processing = [
+      VOICE_LOG_STATUS.RECEIVED,
+      VOICE_LOG_STATUS.TRANSCRIBING,
+      VOICE_LOG_STATUS.TRANSCRIBED,
+      VOICE_LOG_STATUS.PROCESSING,
+    ].includes(duplicate.status);
+    return {
+      logId: String(duplicate._id),
+      status: duplicate.status,
+      transcript: duplicate.transcript?.text ?? '',
+      reply: duplicate.replyText || (processing
+        ? 'This recording is already being processed.'
+        : duplicate.errorMessage || 'This recording was already processed.'),
+      pendingActionId: duplicate.pendingActionId ? String(duplicate.pendingActionId) : null,
+      contactId: duplicate.contactId ? String(duplicate.contactId) : null,
+      contactCreated: Boolean(duplicate.ai?.contactCreated),
+      error: duplicate.errorMessage || null,
+      processing,
+      duplicated: true,
+    };
+  }
+
+  const result = await run({ owner, log, audioPath });
+  const completedLog = await VoiceLog.findById(log._id).lean();
+  const reply = completedLog?.replyText || result.reply || completedLog?.errorMessage || 'Voice processing finished.';
+
+  return {
+    logId: String(log._id),
+    status: completedLog?.status ?? VOICE_LOG_STATUS.FAILED,
+    transcript: completedLog?.transcript?.text ?? '',
+    reply,
+    pendingActionId: completedLog?.pendingActionId ? String(completedLog.pendingActionId) : null,
+    contactId: completedLog?.contactId ? String(completedLog.contactId) : result.contactId ?? null,
+    contactCreated: Boolean(completedLog?.ai?.contactCreated),
+    error: completedLog?.errorMessage || null,
+    processing: false,
+    duplicated: false,
+  };
+};
+
+// A log in one of these states already has work in flight.
+const ACTIVE_STATUSES = [
+  VOICE_LOG_STATUS.RECEIVED,
+  VOICE_LOG_STATUS.TRANSCRIBING,
+  VOICE_LOG_STATUS.TRANSCRIBED,
+  VOICE_LOG_STATUS.PROCESSING,
+];
+
+/**
+ * Runs an already-received voice note through the pipeline again. The audio is
+ * read from the retained media directory, so this works after fixing a broken
+ * local tool (ffmpeg, Whisper, Ollama) without asking the shopkeeper to re-send.
+ *
+ * Money safety: the ledger call keeps the same externalId, so a note that did
+ * post earlier can never post a second entry.
+ */
+const reprocessVoiceLog = async ({ ownerId, logId }) => {
+  if (!pipeline) {
+    throw AppError.conflict('AI_UNAVAILABLE', 'The AI pipeline is not available on this server');
+  }
+
+  const log = await VoiceLog.findOne({ _id: logId, ownerId });
+  if (!log) {
+    throw AppError.notFound('VOICE_LOG_NOT_FOUND', 'Voice log not found for this owner');
+  }
+  if (log.kind !== 'voice') {
+    throw AppError.conflict('NOT_A_VOICE_NOTE', 'Only voice notes can be processed again');
+  }
+  if (ACTIVE_STATUSES.includes(log.status)) {
+    throw AppError.conflict('ALREADY_PROCESSING', 'This recording is already being processed');
+  }
+
+  const owner = await Owner.findById(ownerId).select('_id name').lean();
+  if (!owner) {
+    throw AppError.notFound('OWNER_NOT_FOUND', 'Authenticated owner account was not found');
+  }
+
+  // Throws when the audio was not retained or the file is gone.
+  const audio = await voiceLogService.resolveAudio(ownerId, logId);
+
+  await VoiceLog.updateOne(
+    { _id: log._id, ownerId },
+    {
+      $set: {
+        status: VOICE_LOG_STATUS.RECEIVED,
+        errorMessage: null,
+        replyText: null,
+        processedAt: null,
+        durationMs: null,
+        'timings.convert': null,
+        'timings.stt': null,
+        'timings.llm': null,
+        'timings.total': null,
+      },
+    },
+  );
+
+  log.status = VOICE_LOG_STATUS.RECEIVED;
+  log.errorMessage = null;
+
+  const result = await run({ owner, log, audioPath: audio.filePath });
+  const fresh = await VoiceLog.findById(log._id).lean();
+
+  return {
+    logId: String(log._id),
+    status: fresh?.status ?? VOICE_LOG_STATUS.FAILED,
+    reply: fresh?.replyText || result.reply || fresh?.errorMessage || null,
+    error: fresh?.errorMessage ?? null,
+    pendingActionId: fresh?.pendingActionId ? String(fresh.pendingActionId) : null,
+    entryId: fresh?.entryId ? String(fresh.entryId) : null,
+  };
+};
+
 /** Registered once at boot with bot.configureProcessors(). */
 const createWhatsAppProcessors = () => ({ processTextCommand, processVoiceNote });
 
@@ -418,6 +665,8 @@ module.exports = {
   createWhatsAppProcessors,
   processTextCommand,
   processVoiceNote,
+  processDashboardVoiceNote,
+  reprocessVoiceLog,
   resolveOwner,
   mapReason,
 };

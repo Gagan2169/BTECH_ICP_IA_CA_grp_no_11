@@ -13,7 +13,7 @@
 
 const download = require('./download');
 const { toWav16kMono, checkFfmpeg } = require('./convert');
-const { transcribe, warmupStt, shutdownStt } = require('./stt');
+const { transcribe, warmupStt, shutdownStt, checkSttEnv } = require('./stt');
 const { extractIntent, checkOllama, warmupLlm } = require('./llm');
 const { extractAmounts, parseHindiNumber } = require('./hindiNumbers');
 const { matchName } = require('./nameMatch');
@@ -145,13 +145,23 @@ function failure(err, timings, total) {
   };
 }
 
-/** Health check for /health route: ffmpeg + Ollama model + STT worker. */
-async function healthCheck({ includeStt = false } = {}) {
+/**
+ * Health check for the /health route: ffmpeg + Ollama model + STT readiness.
+ * The light form (default) checks that faster-whisper imports but loads no
+ * model, so it is fast and downloads nothing. `deep: true` loads Whisper.
+ */
+async function healthCheck({ includeStt = false, deep = false } = {}) {
   const [ffmpeg, ollama] = await Promise.all([checkFfmpeg(), checkOllama()]);
   let stt = { ok: null, skipped: true };
+
   if (includeStt) {
-    try { stt = await warmupStt(); } catch (e) { stt = { ok: false, error: e.message }; }
+    if (deep) {
+      try { stt = await warmupStt(); } catch (e) { stt = { ok: false, error: e.message }; }
+    } else {
+      try { stt = await checkSttEnv(); } catch (e) { stt = { ok: false, error: e.message }; }
+    }
   }
+
   return { ok: ffmpeg.ok && ollama.ok && stt.ok !== false, ffmpeg, ollama, stt };
 }
 

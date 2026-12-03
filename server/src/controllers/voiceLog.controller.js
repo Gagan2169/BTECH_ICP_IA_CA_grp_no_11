@@ -1,5 +1,6 @@
 const fs = require('node:fs');
 const voiceLogService = require('../services/voiceLog.service');
+const whatsappProcessingService = require('../services/whatsappProcessing.service');
 const { sendSuccess } = require('../utils/apiResponse');
 
 /** GET /api/v1/voice-logs */
@@ -20,6 +21,23 @@ const listLogs = async (req, res) => {
 const getLog = async (req, res) => {
   const log = await voiceLogService.getById(req.owner.id, req.params.id);
   return sendSuccess(res, { log }, 'Success');
+};
+
+/**
+ * POST /api/v1/voice-logs/:id/reprocess
+ * Runs retained audio through the pipeline again — used after a local tool
+ * (ffmpeg, Whisper, Ollama) was missing or misconfigured. The ledger keeps the
+ * original externalId, so money can never post twice.
+ */
+const reprocessLog = async (req, res) => {
+  const result = await whatsappProcessingService.reprocessVoiceLog({
+    ownerId: req.owner.id,
+    logId: req.params.id,
+  });
+
+  const log = await voiceLogService.getById(req.owner.id, req.params.id);
+
+  return sendSuccess(res, { log, result }, 'Processing finished');
 };
 
 /**
@@ -44,4 +62,4 @@ const streamAudio = async (req, res) => {
   stream.pipe(res);
 };
 
-module.exports = { listLogs, getLog, streamAudio };
+module.exports = { listLogs, getLog, streamAudio, reprocessLog };

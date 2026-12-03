@@ -92,21 +92,41 @@ Run the frontend with `cd client; npm install; npm run dev` on port 5173.
 
 ### Local voice processing
 
-The WhatsApp voice path uses FFmpeg, faster-whisper, and Ollama. Install FFmpeg and make sure
-`ffmpeg -version` works. On Windows, install the Python dependency from `server/`:
+The WhatsApp voice path uses FFmpeg, faster-whisper, and Ollama.
+
+**FFmpeg ships with the app.** `npm install` in `server/` pulls `ffmpeg-static`, and
+`src/pipeline/convert.js` uses that binary automatically (override with `FFMPEG_PATH`). Nothing has to
+be installed system-wide, and each candidate is executed before it is trusted, so a broken binary is
+reported instead of crashing a voice note.
+
+Speech-to-text needs one Python interpreter that has faster-whisper. On Windows:
 
 ```powershell
+cd server
 py -m venv .venv
-.\.venv\Scripts\Activate.ps1
-pip install -r requirements-stt.txt
+.\.venv\Scripts\python.exe -m pip install -r requirements-stt.txt
 ```
 
-Set `PYTHON_BIN` in `server/.env` to the virtual environment's Python executable, for example
-`E:\project 01\voice-ai\server\.venv\Scripts\python.exe`. Set `OLLAMA_MODEL` to a model already
-available to the Ollama server; `qwen2.5:3b` is the default in the example environment.
+The `.venv` is detected automatically (then `python`/`python3`); set `PYTHON_BIN` to pin a specific
+interpreter. The Microsoft Store stub at `WindowsApps\python3.exe` is skipped on purpose — it opens
+the Store instead of transcribing.
 
-For Ollama in Docker, use the base URL reachable **from the Node server**:
+Set `OLLAMA_MODEL` to a model already pulled on the Ollama server; `qwen2.5:3b` is the configured
+default. `GET /api/v1/health/ai` reports ffmpeg, the Ollama model and the STT environment, so the
+Voice Logs page can name exactly what is missing.
 
+The dashboard also has a microphone recorder on Overview. It uploads the recording over the
+authenticated `/api/v1/voice-input` endpoint and uses the same Whisper → Ollama → ledger pipeline.
+The upload is retained in Voice Logs. Uncertain commands go to Pending Actions and do not change the
+ledger until you confirm them. A clearly named, previously unknown customer may be created without
+a phone number when transcription and AI agree on the amount with high confidence; that transaction
+is then recorded and its new balance returned. Ambiguous names or amounts still require review.
+You can add the phone number from that customer's page.
+
+For Ollama in Docker, use the base URL reachable **from the Node server**. Since your Ollama
+container publishes port `1120` on this computer, set `OLLAMA_URL=http://localhost:1120`:
+
+- Node on the same host as a container publishing port 1120: `OLLAMA_URL=http://localhost:1120`
 - Node on the same host as a container publishing port 11434: `OLLAMA_URL=http://localhost:11434`
 - Node in the same Docker network: `OLLAMA_URL=http://ollama:11434`
 - A trusted remote Docker endpoint: set its base URL and `OLLAMA_ALLOW_REMOTE=true`
@@ -124,16 +144,18 @@ access for an endpoint you trust, because command transcripts are sent to it.
 | `MONGO_URI`    | **yes**  | `mongodb://127.0.0.1:27017/munim`    | MongoDB connection string                |
 | `JWT_SECRET`   | **yes**  | —                                   | Signing secret; the placeholder is refused |
 | `CLIENT_URL`   | no       | `http://localhost:5173`              | Allowed CORS origin                      |
-| `OLLAMA_URL`   | no       | `http://localhost:11434`             | Ollama base URL (the app appends `/api/...`) |
+| `OLLAMA_URL`   | no       | `http://localhost:1120`             | Ollama base URL (the app appends `/api/...`) |
 | `OLLAMA_MODEL` | no       | `qwen2.5:3b`                         | Local Ollama model for command extraction |
 | `OLLAMA_ALLOW_REMOTE` | no | `false`                         | Set `true` only for a trusted remote Ollama endpoint |
-| `PYTHON_BIN`   | no       | `python`                              | Python executable with faster-whisper installed |
+| `FFMPEG_PATH`  | no       | *(bundled)*                           | Forces a specific FFmpeg binary instead of `ffmpeg-static` |
+| `PYTHON_BIN`   | no       | *(auto-detected)*                     | Python executable with faster-whisper installed |
 | `WHISPER_MODEL` | no      | `small`                               | Local speech-to-text model |
+| `WHISPER_LANGUAGE` | no   | *(empty)*                             | Empty detects the language; `hi` forces Hindi |
 | `WHATSAPP_OWNER_ID` | no  | *(empty)*                             | Owner account id; required if multiple owners exist |
 | `JWT_EXPIRES_IN` | no     | `7d`                                 | Optional token lifetime                  |
 | `WHATSAPP_OWNER_NUMBER` | no | *(empty)*                         | The only sender the bot answers. Digits + country code. Empty = every message ignored |
 | `WHATSAPP_SESSION_PATH` | no | `.wwebjs_auth`                    | LocalAuth cookie store (git-ignored)      |
-| `WHATSAPP_MEDIA_PATH`   | no | `.wwebjs_media`                   | Temporary folder for downloaded voice notes |
+| `WHATSAPP_MEDIA_PATH`   | no | `.wwebjs_media`                   | Local folder for retained WhatsApp and dashboard recordings |
 | `WHATSAPP_AUTO_START`   | no | `true`                            | `false` boots the API without launching Puppeteer |
 
 The server refuses to start if `MONGO_URI` is missing or `JWT_SECRET` is still the placeholder.
@@ -505,7 +527,7 @@ integer paise and are formatted with Indian digit grouping only at the edge.
 
 | Screen | Route | What it shows |
 | ------ | ----- | ------------- |
-| Overview | `/` | Lena/Dena, active customers, transactions today, today's breakdown, the pending queue, WhatsApp state, recent transactions |
+| Overview | `/` | Lena/Dena, active customers, transactions today, microphone recorder, today's breakdown, the pending queue, WhatsApp state, recent transactions |
 | Contacts | `/contacts` | Every customer with balance direction, latest entry, search, balance filters, add/edit |
 | Customer ledger | `/contacts/:id` | Balance plaque, four lifetime totals, history with reversal actions, manual transaction entry, archive |
 | Ledger | `/ledger` | All transactions with customer/amount/type/date filters, sort and paging |
@@ -523,6 +545,8 @@ integer paise and are formatted with Indian digit grouping only at the edge.
 | GET | `/api/v1/voice-logs` | Audit list with `counts` for the All/Successful/Failed/Pending filters |
 | GET | `/api/v1/voice-logs/:id` | One log in full |
 | GET | `/api/v1/voice-logs/:id/audio` | Streams the retained recording; bearer token required, no public path |
+| POST | `/api/v1/voice-input` | Accepts authenticated raw audio (max 25 MB) and processes a dashboard recording idempotently |
+| POST | `/api/v1/voice-logs/:id/reprocess` | Runs retained audio through the pipeline again; ledger keeps the same `externalId` |
 | GET | `/api/v1/pending-actions` | Queue with counts |
 | PUT | `/api/v1/pending-actions/:id` | Saves an edit without posting |
 | POST | `/api/v1/pending-actions/:id/confirm` | Posts through `ledger.service`, idempotent |
@@ -546,10 +570,14 @@ message → VoiceLog → ffmpeg → Whisper → Ollama/Qwen → decide()
 `QUERY_BALANCE` and `LIST_DUES` are answered read-only. Contact-management, undo and reminder intents are
 recorded as failed with `Intent … is not handled by this build`.
 
-Requirements for the happy path: `ffmpeg` on PATH (or `FFMPEG_PATH`), `ollama serve` reachable with the
-model from `OLLAMA_MODEL`, and `pip install -r server/requirements-stt.txt` for faster-whisper
-(`PYTHON_BIN`). Without them every message is still stored in Voice Logs with the failure reason, and
-**no** ledger entry is created.
+Requirements for the happy path: the bundled ffmpeg (automatic), `ollama serve` reachable with the
+model from `OLLAMA_MODEL`, and faster-whisper installed in a Python the server can find. Without them
+every message is still stored in Voice Logs with the real failure reason, and **no** ledger entry is
+created.
+
+When a note fails because a tool was missing, its audio is still on the server: open the log and press
+**Process again** (`POST /voice-logs/:id/reprocess`) instead of re-sending it from WhatsApp. The
+ledger call keeps the original `externalId`, so a retry can never post a second entry.
 
 ### Duplicate prevention and reversals
 

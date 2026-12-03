@@ -20,6 +20,10 @@ const errorHandler = (error, req, res, next) => {
     return sendError(res, error.statusCode, error.code, error.message, error.details);
   }
 
+  if (error.type === 'entity.too.large') {
+    return sendError(res, 413, 'PAYLOAD_TOO_LARGE', 'Request body exceeds the allowed size');
+  }
+
   if (error.name === 'ValidationError' && error.errors) {
     const details = Object.values(error.errors).map((fieldError) => ({
       path: fieldError.path,

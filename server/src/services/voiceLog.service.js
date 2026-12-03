@@ -29,6 +29,7 @@ const isPopulated = (contact) => contact && typeof contact === 'object' && conta
 const serialize = (log) => ({
   id: String(log._id),
   kind: log.kind,
+  source: log.source ?? 'WHATSAPP',
   status: log.status,
   senderNumber: log.senderNumber,
   waMessageId: log.waMessageId,
@@ -55,6 +56,7 @@ const serialize = (log) => ({
     confidence: log.ai?.confidence ?? null,
     name: log.ai?.name ?? null,
     contactName: log.ai?.contactName ?? null,
+    contactCreated: log.ai?.contactCreated ?? false,
     amountPaise: log.ai?.amountPaise ?? null,
     amountSource: log.ai?.amountSource ?? null,
     note: log.ai?.note ?? null,
