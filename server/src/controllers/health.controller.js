@@ -1,6 +1,32 @@
 const { getDatabaseHealth, getHealth } = require('../services/health.service');
 const { sendSuccess } = require('../utils/apiResponse');
 
+/**
+ * GET /api/v1/health/ai
+ * Reports whether the local pipeline can actually run (ffmpeg + Ollama model).
+ * Deliberately does not load Whisper: that would download a model.
+ */
+const aiHealthCheck = async (req, res) => {
+  let pipeline = null;
+  try {
+    pipeline = require('../pipeline');
+  } catch (error) {
+    return sendSuccess(
+      res,
+      { ok: false, error: `AI pipeline unavailable: ${error.message}` },
+      'AI pipeline is not installed',
+    );
+  }
+
+  const result = await pipeline.healthCheck({ includeStt: false });
+
+  return sendSuccess(
+    res,
+    result,
+    result.ok ? 'AI pipeline is ready' : 'AI pipeline is not ready',
+  );
+};
+
 /** GET /api/v1/health */
 const healthCheck = (req, res) => {
   const health = getHealth();
@@ -24,4 +50,4 @@ const databaseHealthCheck = (req, res) => {
   return sendSuccess(res, result.data, result.message);
 };
 
-module.exports = { healthCheck, databaseHealthCheck };
+module.exports = { healthCheck, databaseHealthCheck, aiHealthCheck };

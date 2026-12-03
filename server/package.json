@@ -9,7 +9,8 @@
   },
   "scripts": {
     "dev": "node --watch-path=src src/server.js",
-    "start": "node src/server.js"
+    "start": "node src/server.js",
+    "test": "node --test test/*.test.js"
   },
   "keywords": [
     "munim",

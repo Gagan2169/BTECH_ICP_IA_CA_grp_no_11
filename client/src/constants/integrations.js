@@ -1,25 +1,26 @@
 /**
- * Integrations this scaffold deliberately does not implement.
- * Update `configured` only when the server actually starts using them.
+ * Integrations the backend actually calls. `configured` means the code path is
+ * wired, not that the service is reachable right now — readiness for the AI
+ * pipeline is reported by GET /health/ai and shown on Voice Logs.
  */
 export const INTEGRATIONS = [
   {
     key: 'whatsapp',
     label: 'WhatsApp bot',
-    configured: false,
-    note: 'No webhook receiver yet',
+    configured: true,
+    note: 'Runs on this server; status is owner-only',
   },
   {
     key: 'ollama',
-    label: 'Ollama',
-    configured: false,
-    note: 'Model server not called yet',
+    label: 'Ollama + Qwen',
+    configured: true,
+    note: 'Called by the AI bridge for every message',
   },
   {
     key: 'whisper',
-    label: 'Whisper',
-    configured: false,
-    note: 'Transcription not built yet',
+    label: 'Whisper (speech to text)',
+    configured: true,
+    note: 'Called for voice notes',
   },
 ];
 

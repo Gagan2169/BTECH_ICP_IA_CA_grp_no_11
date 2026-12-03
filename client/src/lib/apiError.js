@@ -14,12 +14,21 @@ export const describeApiError = (error) => {
 
   const { status, data } = error.response;
 
-  if (status === 404) {
-    return `The backend answered with HTTP 404. The health route may have moved from ${API_BASE_URL}.`;
+  // The API envelope is { success:false, error:{ code, message } }.
+  const apiMessage = data?.error?.message ?? data?.message;
+  const details = Array.isArray(data?.error?.details)
+    ? data.error.details
+        .map((detail) => (typeof detail === 'string' ? detail : detail?.message))
+        .filter(Boolean)
+        .join('; ')
+    : null;
+
+  if (apiMessage) {
+    return details ? `HTTP ${status}: ${apiMessage} — ${details}` : `HTTP ${status}: ${apiMessage}`;
   }
 
-  if (data?.message) {
-    return `HTTP ${status}: ${data.message}`;
+  if (status === 404) {
+    return `The backend answered with HTTP 404. The health route may have moved from ${API_BASE_URL}.`;
   }
 
   return `The backend answered with HTTP ${status}.`;

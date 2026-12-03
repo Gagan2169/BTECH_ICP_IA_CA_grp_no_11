@@ -1,10 +1,14 @@
 const AppError = require('../utils/AppError');
 
 /**
- * Validates a request property (body by default) with a Zod schema and replaces
- * it with the parsed value, so controllers only ever see clean input.
+ * Validates a request property (body by default) with a Zod schema and stores
+ * the parsed value for the controller.
+ *
+ * `target` exists because Express 5 exposes req.query as a getter: replacing it
+ * is not allowed, so a query schema is parsed from req.query into
+ * req.validatedQuery instead.
  */
-const validate = (schema, property = 'body') => (req, res, next) => {
+const validate = (schema, property = 'body', target = property) => (req, res, next) => {
   const result = schema.safeParse(req[property]);
 
   if (!result.success) {
@@ -16,7 +20,7 @@ const validate = (schema, property = 'body') => (req, res, next) => {
     return next(AppError.validation('Invalid input', details));
   }
 
-  req[property] = result.data;
+  req[target] = result.data;
   return next();
 };
 

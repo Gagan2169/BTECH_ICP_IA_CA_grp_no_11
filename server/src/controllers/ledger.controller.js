@@ -33,6 +33,7 @@ const undoEntry = async (req, res) => {
   const result = await ledgerService.undoEntry({
     ownerId: req.owner.id,
     entryId: req.params.id,
+    note: req.body?.note,
   });
 
   return sendSuccess(
@@ -46,10 +47,57 @@ const undoEntry = async (req, res) => {
   );
 };
 
+/** GET /api/v1/entries */
+const searchEntries = async (req, res) => {
+  const query = req.validatedQuery ?? req.query;
+
+  const result = await ledgerService.searchEntries({
+    ownerId: req.owner.id,
+    search: query.search,
+    type: query.type,
+    amountPaise: query.amountPaise,
+    from: query.from,
+    to: query.to,
+    sort: query.sort,
+    page: query.page,
+    limit: query.limit,
+    contactId: query.contactId,
+  });
+
+  return sendSuccess(res, result, 'Success');
+};
+
 /** GET /api/v1/dashboard */
 const getDashboard = async (req, res) => {
   const summary = await ledgerService.getDashboardSummary(req.owner.id);
-  return sendSuccess(res, summary, 'Success');
+
+  // WhatsApp is an optional dependency: the dashboard renders without it.
+  let whatsapp;
+  try {
+    const client = require('../bot/wa.client');
+    const status = client.getWhatsAppStatus();
+    whatsapp = {
+      status: status.status,
+      connected: status.connected,
+      linkedNumber: status.linkedNumber ?? null,
+      lastError: status.lastError ?? null,
+    };
+  } catch {
+    whatsapp = {
+      status: 'unavailable',
+      connected: false,
+      linkedNumber: null,
+      lastError: 'WhatsApp module is not available',
+    };
+  }
+
+  return sendSuccess(res, { ...summary, whatsapp }, 'Success');
 };
 
-module.exports = { listContactEntries, createContactEntry, undoEntry, getDashboard };
+module.exports = {
+  listContactEntries,
+  createContactEntry,
+  undoEntry,
+  searchEntries,
+  getDashboard,
+};

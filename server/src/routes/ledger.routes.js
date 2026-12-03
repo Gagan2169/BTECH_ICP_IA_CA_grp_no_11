@@ -4,8 +4,10 @@ const {
   listContactEntries,
   createContactEntry,
   undoEntry,
+  searchEntries,
   getDashboard,
 } = require('../controllers/ledger.controller');
+const { ENTRY_TYPES } = require('../models/Entry');
 const { requireAuth } = require('../middleware/auth.middleware');
 const validate = require('../middleware/validate');
 
@@ -30,11 +32,35 @@ const createEntrySchema = z
   })
   .strict();
 
+/**
+ * Query strings arrive as text; `validatedQuery` keeps Express 5's req.query
+ * getter untouched while giving the controller typed values.
+ */
+const searchQuerySchema = z
+  .object({
+    search: z.string().trim().max(120).optional(),
+    type: z.enum(Object.values(ENTRY_TYPES)).optional(),
+    amountPaise: z.coerce.number().int().positive().optional(),
+    from: z.coerce.date().optional(),
+    to: z.coerce.date().optional(),
+    sort: z.enum(['newest', 'oldest']).optional(),
+    page: z.coerce.number().int().min(1).optional(),
+    limit: z.coerce.number().int().min(1).max(200).optional(),
+    contactId: z.string().trim().min(1).optional(),
+  })
+  .strip();
+
 const router = Router();
 
 // Mounted at the root of /api/v1 so both /contacts/:id/entries and /entries/:id/undo
 // live in one ledger router.
 router.get('/dashboard', requireAuth, getDashboard);
+router.get(
+  '/entries',
+  requireAuth,
+  validate(searchQuerySchema, 'query', 'validatedQuery'),
+  searchEntries,
+);
 router.get('/contacts/:id/entries', requireAuth, listContactEntries);
 router.post('/contacts/:id/entries', requireAuth, validate(createEntrySchema), createContactEntry);
 router.post('/entries/:id/undo', requireAuth, undoEntry);

@@ -17,6 +17,17 @@ const processingFailed = () => 'Something went wrong while reading that message.
 
 const notConfigured = () => 'This bot is not configured yet. Please contact the shop owner.';
 
+const updatedBalance = (contactName, balancePaise) => {
+  const name = contactName || 'Customer';
+  const amount = (Math.abs(balancePaise) / 100).toLocaleString('en-IN', {
+    maximumFractionDigits: 2,
+  });
+
+  if (balancePaise === 0) return `Naya balance: ${name} ka hisaab barabar hai (₹0).`;
+  if (balancePaise > 0) return `Naya balance: ${name} se ₹${amount} lena hai.`;
+  return `Naya balance: ${name} ko ₹${amount} dena hai.`;
+};
+
 module.exports = {
   aiNotConnected,
   voiceAiNotConnected,
@@ -24,4 +35,5 @@ module.exports = {
   downloadFailed,
   processingFailed,
   notConfigured,
+  updatedBalance,
 };

@@ -1,14 +1,22 @@
-import { API_BASE_URL } from '../../lib/api';
-import {
-  CONNECTION_LABELS,
-  connectionDotColor,
-} from '../../lib/connection';
-import { useConnection } from '../../context/ConnectionContext';
-import { NAV_ITEMS } from '../../constants/navigation';
 import { NavLink } from 'react-router-dom';
+import { LogOut } from 'lucide-react';
+import { API_BASE_URL } from '../../lib/api';
+import { CONNECTION_LABELS, connectionDotColor } from '../../lib/connection';
+import { useConnection } from '../../context/ConnectionContext';
+import { useAuth } from '../../context/AuthContext';
+import { NAV_ITEMS } from '../../constants/navigation';
+
+const initialsFor = (name = '') =>
+  name
+    .split(' ')
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase())
+    .join('') || 'M';
 
 export const Sidebar = () => {
   const { status } = useConnection();
+  const { owner, signOut } = useAuth();
 
   return (
     <aside className="fixed inset-y-0 left-0 z-30 hidden w-[224px] flex-col bg-paper-soft px-4 py-5 lg:flex">
@@ -53,12 +61,43 @@ export const Sidebar = () => {
         </ul>
       </nav>
 
-      <div className="mt-auto rounded-container border border-rule bg-paper px-3 py-2.5">
-        <div className="flex items-center gap-2">
-          <span className={`size-2 shrink-0 rounded-full ${connectionDotColor(status)}`} aria-hidden="true" />
-          <span className="text-[12px] font-semibold text-ink">{CONNECTION_LABELS[status]}</span>
+      <div className="mt-auto flex flex-col gap-2">
+        <div className="rounded-container border border-rule bg-paper px-3 py-2.5">
+          <div className="flex items-center gap-2">
+            <span
+              className="grid size-7 shrink-0 place-items-center rounded-full bg-ink text-[10.5px] font-semibold text-paper"
+              aria-hidden="true"
+            >
+              {initialsFor(owner?.name)}
+            </span>
+            <span className="min-w-0 flex-1 leading-tight">
+              <span className="block truncate text-[12px] font-semibold text-ink">
+                {owner?.name ?? 'Signed in'}
+              </span>
+              <span className="block truncate text-[10.5px] text-ink/45">{owner?.email ?? ''}</span>
+            </span>
+            <button
+              type="button"
+              onClick={signOut}
+              aria-label="Sign out"
+              title="Sign out"
+              className="grid size-7 shrink-0 place-items-center rounded-full text-ink/45 transition-colors hover:bg-paper-soft hover:text-ink"
+            >
+              <LogOut className="size-4" aria-hidden="true" />
+            </button>
+          </div>
         </div>
-        <p className="mt-1 truncate font-mono text-[10.5px] text-ink/40">{API_BASE_URL}</p>
+
+        <div className="rounded-container border border-rule bg-paper px-3 py-2.5">
+          <div className="flex items-center gap-2">
+            <span
+              className={`size-2 shrink-0 rounded-full ${connectionDotColor(status)}`}
+              aria-hidden="true"
+            />
+            <span className="text-[12px] font-semibold text-ink">{CONNECTION_LABELS[status]}</span>
+          </div>
+          <p className="mt-1 truncate font-mono text-[10.5px] text-ink/40">{API_BASE_URL}</p>
+        </div>
       </div>
     </aside>
   );

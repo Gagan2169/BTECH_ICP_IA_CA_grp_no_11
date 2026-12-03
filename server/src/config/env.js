@@ -62,6 +62,9 @@ const config = Object.freeze({
   // WhatsApp bot (Member 3). Empty owner number = every sender is ignored.
   // Stored as digits only, so "+91 88698 60656" and "918869860656" behave alike.
   whatsappOwnerNumber: read('WHATSAPP_OWNER_NUMBER', '').replace(/\D/g, ''),
+  // The one Owner account the bot records to. When unset, processing is allowed
+  // only if there is exactly one owner account.
+  whatsappOwnerId: read('WHATSAPP_OWNER_ID', ''),
   whatsappSessionPath: resolveFromServer(
     read('WHATSAPP_SESSION_PATH', DEFAULTS.whatsappSessionPath),
   ),

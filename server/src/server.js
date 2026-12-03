@@ -15,6 +15,15 @@ try {
   console.warn(`  ⚠ WhatsApp bot unavailable: ${error.message}`);
 }
 
+// The AI bridge connects incoming messages to the ledger service. It is loaded
+// separately so a broken pipeline never stops the API or the bot from booting.
+let processing = null;
+try {
+  processing = require('./services/whatsappProcessing.service');
+} catch (error) {
+  console.warn(`  ⚠ AI bridge unavailable: ${error.message}`);
+}
+
 /**
  * Starts WhatsApp alongside the API. Deliberately not awaited: Puppeteer takes
  * seconds to boot and the HTTP server must answer immediately.
@@ -34,10 +43,27 @@ const startWhatsApp = () => {
   });
 };
 
+/**
+ * Puppeteer and whatsapp-web.js reject promises internally (for example an
+ * "auth timeout" while the phone never answers). Node's default is to kill the
+ * process, which would take the whole REST API down with the bot. Log it
+ * loudly and keep serving; the bot keeps its own status reporting.
+ */
+process.on('unhandledRejection', (reason) => {
+  const message = reason instanceof Error ? reason.message : String(reason);
+  console.error(`  ✖ Unhandled promise rejection (API kept running): ${message}`);
+});
+
 const startServer = async () => {
   await connectDatabase();
 
   const { isConnected, database } = getDatabaseStatus();
+
+  // Registered before WhatsApp starts so no message can arrive unhandled.
+  if (whatsapp && processing) {
+    whatsapp.configureProcessors(processing.createWhatsAppProcessors());
+    console.log('  → Bot      AI bridge wired (text + voice → ledger)');
+  }
 
   const server = app.listen(config.port, () => {
     console.log('');

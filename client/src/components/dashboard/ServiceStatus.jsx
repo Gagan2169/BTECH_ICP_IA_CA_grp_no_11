@@ -73,7 +73,7 @@ export const ServiceStatus = () => {
     ...INTEGRATIONS.map(({ key, label, note, configured }) => ({
       key,
       label,
-      state: configured ? 'Configured' : 'Not configured',
+      state: configured ? 'Wired' : 'Not wired',
       note,
       tone: configured ? 'success' : 'unknown',
     })),

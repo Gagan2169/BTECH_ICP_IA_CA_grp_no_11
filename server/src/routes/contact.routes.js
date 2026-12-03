@@ -16,6 +16,7 @@ const contactPayloadSchema = z
     name: z.string().trim().min(1, 'Name is required').max(120),
     phone: z.string().trim().max(20, 'Phone is too long').nullish(),
     aliases: z.array(z.string().trim().min(1).max(60)).max(20).optional(),
+    notes: z.string().trim().max(500, 'Notes are too long').nullish(),
   })
   .strict();
 

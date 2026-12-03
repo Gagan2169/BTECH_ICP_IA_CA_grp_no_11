@@ -1,0 +1,14 @@
+import { listVoiceLogs } from '../lib/voiceLogsApi';
+import { useAsyncData } from './useAsyncData';
+
+/** GET /voice-logs for the audit list. `group` is all|successful|failed|pending. */
+export const useVoiceLogs = ({ group = 'all', search = '', page = 1, limit = 25 } = {}) => {
+  const key = JSON.stringify({ group, search, page, limit });
+
+  return useAsyncData(
+    () => listVoiceLogs({ group: group === 'all' ? '' : group, search, page, limit }),
+    key,
+  );
+};
+
+export default useVoiceLogs;

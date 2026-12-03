@@ -1,8 +1,8 @@
 # Munim AI — Voice-Note Khata on WhatsApp
 
-Monorepo for Munim AI. `server/` now holds the full Member 1 backend: owner authentication,
-contacts, a paise-accurate ledger and a dashboard summary API. `client/` is the React dashboard
-built in the previous milestone and is unchanged.
+Monorepo for Munim AI. `server/` holds owner authentication, contacts, the paise-accurate ledger,
+the WhatsApp bot, and the local Hindi/Hinglish voice-processing pipeline. `client/` is the React
+dashboard.
 
 | Part   | Stack                                                                                          | Port |
 | ------ | ---------------------------------------------------------------------------------------------- | ---- |
@@ -44,7 +44,12 @@ munim-ai/
 │   │   │   ├── ledger.service.js  # ALL money logic lives here
 │   │   │   └── health.service.js
 │   │   ├── utils/                 # AppError, response envelopes
-│   │   ├── bot/                   # placeholder for Member 3
+│   │   ├── bot/                   # WhatsApp integration (Member 3)
+│   │   │   ├── wa.client.js       # one whatsapp-web.js client: QR, status, send, reconnect
+│   │   │   ├── filters.js         # group / status / sender / duplicate rules
+│   │   │   ├── replies.js         # every outgoing bot message
+│   │   │   ├── messageHandler.js  # text or voice → processor → reply (no DB access)
+│   │   │   └── whatsapp.routes.js # owner-only status / qr / logout routes
 │   │   ├── app.js
 │   │   └── server.js
 │   ├── .env                       # git-ignored
@@ -81,9 +86,33 @@ Expected boot output:
   → Mode     development
 ```
 
-Scripts: `npm run dev` (watch mode) and `npm start` (plain node).
+Scripts: `npm run dev` (watch mode), `npm start` (plain node), and `npm test` (server tests).
 
-The frontend is unchanged — `cd client; npm install; npm run dev` if you need it on port 5173.
+Run the frontend with `cd client; npm install; npm run dev` on port 5173.
+
+### Local voice processing
+
+The WhatsApp voice path uses FFmpeg, faster-whisper, and Ollama. Install FFmpeg and make sure
+`ffmpeg -version` works. On Windows, install the Python dependency from `server/`:
+
+```powershell
+py -m venv .venv
+.\.venv\Scripts\Activate.ps1
+pip install -r requirements-stt.txt
+```
+
+Set `PYTHON_BIN` in `server/.env` to the virtual environment's Python executable, for example
+`E:\project 01\voice-ai\server\.venv\Scripts\python.exe`. Set `OLLAMA_MODEL` to a model already
+available to the Ollama server; `qwen2.5:3b` is the default in the example environment.
+
+For Ollama in Docker, use the base URL reachable **from the Node server**:
+
+- Node on the same host as a container publishing port 11434: `OLLAMA_URL=http://localhost:11434`
+- Node in the same Docker network: `OLLAMA_URL=http://ollama:11434`
+- A trusted remote Docker endpoint: set its base URL and `OLLAMA_ALLOW_REMOTE=true`
+
+Do not include `/api/chat` in `OLLAMA_URL`; the pipeline adds Ollama API paths. Only enable remote
+access for an endpoint you trust, because command transcripts are sent to it.
 
 ## Environment variables
 
@@ -95,9 +124,17 @@ The frontend is unchanged — `cd client; npm install; npm run dev` if you need 
 | `MONGO_URI`    | **yes**  | `mongodb://127.0.0.1:27017/munim`    | MongoDB connection string                |
 | `JWT_SECRET`   | **yes**  | —                                   | Signing secret; the placeholder is refused |
 | `CLIENT_URL`   | no       | `http://localhost:5173`              | Allowed CORS origin                      |
-| `OLLAMA_URL`   | no       | `http://localhost:11434`             | Reserved for Member 2                    |
-| `OLLAMA_MODEL` | no       | `qwen2.5:3b`                         | Reserved for Member 2                    |
+| `OLLAMA_URL`   | no       | `http://localhost:11434`             | Ollama base URL (the app appends `/api/...`) |
+| `OLLAMA_MODEL` | no       | `qwen2.5:3b`                         | Local Ollama model for command extraction |
+| `OLLAMA_ALLOW_REMOTE` | no | `false`                         | Set `true` only for a trusted remote Ollama endpoint |
+| `PYTHON_BIN`   | no       | `python`                              | Python executable with faster-whisper installed |
+| `WHISPER_MODEL` | no      | `small`                               | Local speech-to-text model |
+| `WHATSAPP_OWNER_ID` | no  | *(empty)*                             | Owner account id; required if multiple owners exist |
 | `JWT_EXPIRES_IN` | no     | `7d`                                 | Optional token lifetime                  |
+| `WHATSAPP_OWNER_NUMBER` | no | *(empty)*                         | The only sender the bot answers. Digits + country code. Empty = every message ignored |
+| `WHATSAPP_SESSION_PATH` | no | `.wwebjs_auth`                    | LocalAuth cookie store (git-ignored)      |
+| `WHATSAPP_MEDIA_PATH`   | no | `.wwebjs_media`                   | Temporary folder for downloaded voice notes |
+| `WHATSAPP_AUTO_START`   | no | `true`                            | `false` boots the API without launching Puppeteer |
 
 The server refuses to start if `MONGO_URI` is missing or `JWT_SECRET` is still the placeholder.
 Never commit `.env`.
@@ -223,6 +260,22 @@ reversal cannot itself be reversed.
 - `pendingCount` is `0` until the pending-actions module exists. It is not faked.
 - Amounts are integers in paise. Divide by 100 for display.
 
+### WhatsApp bot (owner only)
+
+A QR code and the bot's session state are never public: all three routes require the Bearer token
+and answer with `Cache-Control: no-store`.
+
+| Method | Path | Notes |
+| ------ | ---- | ----- |
+| GET | `/whatsapp/status` | current status, whether connected, whether a QR is waiting, last error |
+| GET | `/whatsapp/qr` | `data.qr` is a PNG data URL to scan. `404 WHATSAPP_QR_UNAVAILABLE` when nothing is pending |
+| POST | `/whatsapp/connect` | starts the client if it is not running (idempotent) |
+| POST | `/whatsapp/pair` | `{ phoneNumber }` → 8-character pairing code, for "Link with phone number" |
+| POST | `/whatsapp/logout` | logs out, destroys the client and deletes the session directory |
+
+Statuses: `not_initialized` · `initializing` · `qr_ready` · `authenticated` · `ready` ·
+`disconnected` · `auth_failure` · `error` · `logged_out`.
+
 ### Health (kept from the previous milestone)
 
 `GET /health` → `{ "success": true, "data": { "status": "running", "uptimeSeconds": 9 }, "message": "Munim AI backend is running" }`
@@ -268,13 +321,106 @@ await applyTransaction({
 });
 ```
 
-**Member 3 (WhatsApp bot)** — `server/src/bot/index.js` is an empty placeholder. Send each incoming
-message through the same `applyTransaction()` call with `source: 'WHATSAPP'` and the WhatsApp
-message id as `externalId`. Protected routes expect `Authorization: Bearer <token>`.
+**Member 3 (WhatsApp bot)** — implemented in `server/src/bot/`. It owns the WhatsApp client, filters
+and replies, and deliberately does not touch the database. Every accepted message is handed to a
+processor callback.
+
+The server wires the WhatsApp processors at startup. A voice note is downloaded, converted by
+FFmpeg to 16 kHz mono WAV, transcribed by faster-whisper, and interpreted by Ollama. The parsed
+customer and amount are checked against the owner's contacts before the ledger service is called.
+Clear transactions use the WhatsApp message id as an idempotency key and the reply includes the
+updated customer balance. Uncertain transactions are not posted; they are saved as pending actions
+for owner review.
 
 **Member 4 (React)** — consume the endpoints above. Convert `*Paise` values with
 `value / 100` before formatting as ₹. `401` means the token is missing or expired; `404` means the
 record is not yours.
+
+## WhatsApp bot
+
+Runs inside the existing Express process — no second app, no second `app.listen()`. It only talks to
+WhatsApp; it never reads MongoDB or posts entries.
+
+### Start it
+
+1. Set the owner number in `server/.env` (digits + country code, no `+` or spaces):
+   `WHATSAPP_OWNER_NUMBER=919876543210`
+2. `npm run dev`. The API starts first, then the bot boots Puppeteer in the background so the API is
+   never blocked by WhatsApp.
+3. Fetch the QR with a token and open the `data:` URL in a browser:
+
+   ```powershell
+   $token = (Invoke-RestMethod -Method Post -Uri http://localhost:5000/api/v1/auth/login `
+     -ContentType 'application/json' -Body '{"email":"you@shop.test","password":"KhataPass123"}').data.token
+   $qr = (Invoke-RestMethod http://localhost:5000/api/v1/whatsapp/qr -Headers @{Authorization="Bearer $token"}).data.qr
+   $qr | Out-File qr.txt      # paste into a browser address bar
+   ```
+
+4. Scan with **WhatsApp → Linked devices**. The session is stored in `.wwebjs_auth/` and reused on
+   the next start, so the QR only appears once.
+
+Set `WHATSAPP_AUTO_START=false` to run the REST API without launching a browser at all.
+
+### What it ignores
+
+| Reason | Message |
+| ------ | ------- |
+| `GROUP_MESSAGE` | anything from `…@g.us` |
+| `STATUS_BROADCAST` | `status@broadcast` |
+| `FROM_SELF` | the bot's own outgoing messages (`fromMe`) |
+| `OWNER_NOT_CONFIGURED` | everything, when `WHATSAPP_OWNER_NUMBER` is empty |
+| `UNAUTHORIZED_SENDER` | any number that is not the owner |
+| `UNSUPPORTED_TYPE` | images, stickers, documents, polls |
+| `DUPLICATE` | the same message id again (10-minute window) |
+
+Groups, broadcasts, strangers and duplicates are dropped before any download or processing happens.
+
+### Text and voice notes
+
+- **Text** → `{ text, source: 'WHATSAPP', waMessageId, from }` goes to the text processor.
+- **Voice note** (`ptt`/`audio`) → media is downloaded to `.wwebjs_media/`, then
+  `{ audioPath, mimetype, durationSeconds, source: 'WHATSAPP', waMessageId, from, receivedAt }`
+  goes to the voice processor. Audio is retained for the authenticated Voice Logs audio endpoint;
+  the folder is git-ignored.
+- To test, send a voice note from the configured owner phone to the linked bot number, for example
+  “Ramesh ko sau rupaye udhaar diye”. Use an existing contact named Ramesh. When the command is clear,
+  the bot records the transaction and replies with Ramesh's new balance; uncertain commands are not
+  posted automatically.
+- Whatever a processor returns in `reply` is sent back to the sender. If a processor throws, the
+  sender gets an apology instead of silence.
+- A clear, matched transaction is posted once and the reply includes the resulting balance.
+  Uncertain transactions are saved for owner review and are not posted automatically.
+
+> `whatsapp-web.js` drives WhatsApp Web, which is not an official API. Use a dedicated number and
+> expect that WhatsApp may change or block it. Session cookies grant full access to that account —
+> never commit `.wwebjs_auth/` (already git-ignored).
+
+## Connecting WhatsApp from the app
+
+Sign in, then open **Settings → WhatsApp**. The panel reads the live status of the bot and offers
+both linking methods; it polls every four seconds, so it flips to "Connected" on its own once the
+phone finishes linking.
+
+| What you see | What it means | What to do |
+| ------------ | ------------- | ---------- |
+| **Not started** / **Not connected** | the bot process is not running | press **Connect WhatsApp** |
+| **Waiting for scan** | WhatsApp is offering a QR | scan it, or switch to *Phone number* |
+| **Signing in** | the phone accepted | wait a second |
+| **Connected** | this server is linked | nothing; **Disconnect** unlinks and wipes the session |
+| **Session rejected** | the saved session is invalid | **Reset session**, then connect again |
+
+**Scan QR** — open WhatsApp on the phone that will act as the bot, go to *Linked devices → Link a
+device*, and scan the code in the panel.
+
+**Phone number** — enter the bot account's number with country code (for example `919876543210`)
+and press *Get pairing code*. Type the eight-character code into WhatsApp under *Linked devices →
+Link with phone number*. The code is owner-only and expires in a few minutes.
+
+Use a **different number** for the bot than the owner's: WhatsApp reports messages sent by the
+linked account itself as outgoing, and the bot ignores those.
+
+The same actions are available over HTTP if you prefer curl: `POST /whatsapp/connect`,
+`POST /whatsapp/pair`, `GET /whatsapp/qr`, `POST /whatsapp/logout` — all with a bearer token.
 
 ## Manual test flow
 
@@ -323,3 +469,109 @@ the token was issued.
 
 **CORS error in the browser** — `CLIENT_URL` must match the frontend origin
 (`http://localhost:5173` by default).
+
+**WhatsApp QR never appears** — check the server log for `WhatsApp failed to start`; the reason is
+also in `GET /whatsapp/status` as `lastError`. Puppeteer needs a working Chrome download from the
+`npm install`. On a machine without a display, run with `WHATSAPP_AUTO_START=false` and start the bot
+elsewhere.
+
+**The bot ignores my messages** — `WHATSAPP_OWNER_NUMBER` must match the sender's digits with
+country code, no `+`, and `GET /whatsapp/status` must report `ownerConfigured: true`.
+
+**Status is `auth_failure`** — the saved session is invalid. `POST /whatsapp/logout`, restart, and
+scan the fresh QR.
+
+**`GET /whatsapp/qr` returns 404** — no QR is pending: either WhatsApp is already `ready`, or the
+client is stopped/logged out. Press **Connect WhatsApp** in Settings instead of restarting.
+
+**"Cannot reach http://localhost:5000/api/v1"** — the backend is not answering. Run exactly one
+`npm run dev` in `server/`; a second one fails with `EADDRINUSE` and leaves the first to serve.
+`npm run dev` now uses `node --watch-path=src`, so WhatsApp session writes no longer restart the
+process mid-request.
+
+**Atlas fails with `querySrv ECONNREFUSED`** — Node's resolver on this machine points at `127.0.0.1`
+and refuses SRV queries, while Windows resolves them fine. Use the seed-list form of the same
+connection string (see `server/.env`), keeping `authSource=admin` and `replicaSet=atlas-ffeeg2-shard-0`.
+
+**An unhandled rejection from WhatsApp takes the API down** — guarded in `server.js`: the rejection is
+logged and the REST API keeps serving. Check the log line `Unhandled promise rejection (API kept running)`.
+
+---
+
+## Dashboard modules
+
+Every screen reads from MongoDB through the API; nothing is hard-coded in the client. Amounts travel as
+integer paise and are formatted with Indian digit grouping only at the edge.
+
+| Screen | Route | What it shows |
+| ------ | ----- | ------------- |
+| Overview | `/` | Lena/Dena, active customers, transactions today, today's breakdown, the pending queue, WhatsApp state, recent transactions |
+| Contacts | `/contacts` | Every customer with balance direction, latest entry, search, balance filters, add/edit |
+| Customer ledger | `/contacts/:id` | Balance plaque, four lifetime totals, history with reversal actions, manual transaction entry, archive |
+| Ledger | `/ledger` | All transactions with customer/amount/type/date filters, sort and paging |
+| Voice logs | `/voice-logs` | Every message the AI read, its transcript, extraction, timings, error and (when retained) secure audio |
+| Pending actions | `/pending-actions` | Queue plus review workspace: source message, editable proposal, confirm/edit/reject |
+| WhatsApp | `/whatsapp` | Connection state, linked number, last message, last successful processing, QR/pairing, test message |
+| Settings | `/settings` | Account, backend connection, integrations, diagnostics |
+
+### Endpoints added for these screens
+
+| Method | Path | Purpose |
+| ------ | ---- | ------- |
+| GET | `/api/v1/entries` | All-contact transaction search (customer, amount, type, date range, sort, paging) |
+| GET | `/api/v1/contacts/:id/entries` | History plus lifetime totals and `reversedIds` |
+| GET | `/api/v1/voice-logs` | Audit list with `counts` for the All/Successful/Failed/Pending filters |
+| GET | `/api/v1/voice-logs/:id` | One log in full |
+| GET | `/api/v1/voice-logs/:id/audio` | Streams the retained recording; bearer token required, no public path |
+| GET | `/api/v1/pending-actions` | Queue with counts |
+| PUT | `/api/v1/pending-actions/:id` | Saves an edit without posting |
+| POST | `/api/v1/pending-actions/:id/confirm` | Posts through `ledger.service`, idempotent |
+| POST | `/api/v1/pending-actions/:id/reject` | Closes the proposal without posting |
+| GET | `/api/v1/whatsapp/activity` | Last message, last successful processing, pending count |
+| POST | `/api/v1/whatsapp/test-message` | One message through the existing client |
+| GET | `/api/v1/health/ai` | ffmpeg + Ollama readiness (public, like the other health routes) |
+
+### AI integration
+
+`server/src/services/whatsappProcessing.service.js` is registered once at boot with
+`whatsapp.configureProcessors(...)`. It runs the existing pipeline:
+
+```text
+message → VoiceLog → ffmpeg → Whisper → Ollama/Qwen → decide()
+        → AUTO_EXECUTE: ledger.service.applyTransaction()  (externalId = wa:<messageId>)
+        → CONFIRM/CLARIFY: PendingAction (NEEDS_CONFIRMATION)
+        → REJECT/failure: VoiceLog FAILED with the real error
+```
+
+`QUERY_BALANCE` and `LIST_DUES` are answered read-only. Contact-management, undo and reminder intents are
+recorded as failed with `Intent … is not handled by this build`.
+
+Requirements for the happy path: `ffmpeg` on PATH (or `FFMPEG_PATH`), `ollama serve` reachable with the
+model from `OLLAMA_MODEL`, and `pip install -r server/requirements-stt.txt` for faster-whisper
+(`PYTHON_BIN`). Without them every message is still stored in Voice Logs with the failure reason, and
+**no** ledger entry is created.
+
+### Duplicate prevention and reversals
+
+- A WhatsApp message id is the ledger `externalId`, so a redelivery cannot post twice.
+- Confirming a proposal claims it with one atomic `PENDING → COMPLETED` update and posts with
+  `externalId = pending:<id>`; a second click returns the existing entry (`duplicated: true`).
+- An interrupted confirm (server restart between claim and write) is recoverable: `COMPLETED` without
+  `resolution.entryId` is posted on the next confirm, and the UI offers **Finish posting**.
+- Transactions are never deleted or edited. `POST /entries/:id/undo` writes a `REVERSAL`.
+
+### Demo data for UI review
+
+```powershell
+cd server
+node scripts/seed-demo.js you@example.com
+```
+
+Creates six customers, entries through `ledger.service`, four AI log rows and three proposals. The log and
+proposal rows are marked fixtures — they were not produced by the pipeline. Re-running it skips anything
+that already exists.
+
+### `WHATSAPP_OWNER_ID`
+
+Optional. The bot needs to know which owner account to write to. When unset it uses the oldest owner
+account and logs a warning; with more than one account, set this to the owner's `_id`.

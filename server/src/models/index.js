@@ -5,5 +5,7 @@
 const Owner = require('./Owner');
 const Contact = require('./Contact');
 const Entry = require('./Entry');
+const VoiceLog = require('./VoiceLog');
+const PendingAction = require('./PendingAction');
 
-module.exports = { Owner, Contact, Entry };
+module.exports = { Owner, Contact, Entry, VoiceLog, PendingAction };

@@ -1,7 +1,11 @@
 const { Router } = require('express');
+const { z } = require('zod');
+const { config } = require('../config/env');
 const { requireAuth } = require('../middleware/auth.middleware');
+const validate = require('../middleware/validate');
 const AppError = require('../utils/AppError');
 const { sendSuccess } = require('../utils/apiResponse');
+const { getActivity } = require('../services/whatsappActivity.service');
 const whatsapp = require('./wa.client');
 
 /**
@@ -24,6 +28,48 @@ router.use((req, res, next) => {
 router.get('/status', (req, res) =>
   sendSuccess(res, { whatsapp: whatsapp.getWhatsAppStatus() }, 'Success'),
 );
+
+/**
+ * GET /api/v1/whatsapp/activity
+ * Last message received and last successful processing, read from stored logs.
+ */
+router.get('/activity', async (req, res) => {
+  const activity = await getActivity(req.owner.id);
+  return sendSuccess(res, activity, 'Success');
+});
+
+/**
+ * POST /api/v1/whatsapp/test-message { to?, text? }
+ * Sends one plain message through the existing client. Defaults to the
+ * configured owner number so a test never needs a lookup.
+ */
+const testMessageSchema = z
+  .object({
+    to: z.string().trim().max(24).optional(),
+    text: z.string().trim().min(1, 'Message cannot be empty').max(500).optional(),
+  })
+  .strict();
+
+router.post('/test-message', validate(testMessageSchema), async (req, res) => {
+  const to = (req.body.to || config.whatsappOwnerNumber || '').replace(/\D/g, '');
+
+  if (to.length < 10 || to.length > 15) {
+    throw new AppError(
+      'TEST_RECIPIENT_MISSING',
+      'Send a recipient number with country code, or set WHATSAPP_OWNER_NUMBER on the server.',
+      400,
+    );
+  }
+
+  const text = req.body.text || 'Munim AI test message. The WhatsApp bot is connected.';
+  const message = await whatsapp.sendWhatsAppMessage(to, text);
+
+  return sendSuccess(
+    res,
+    { to, text, messageId: message?.id?._serialized ?? null },
+    'Test message sent',
+  );
+});
 
 /** GET /api/v1/whatsapp/qr */
 router.get('/qr', (req, res) => {

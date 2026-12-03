@@ -1,27 +1,58 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { BalanceBand } from '../components/dashboard/BalanceBand';
-import { ConnectionPanel } from '../components/dashboard/ConnectionPanel';
+import { PendingPreview } from '../components/dashboard/PendingPreview';
+import { QuickActions } from '../components/dashboard/QuickActions';
 import { RecentTransactions } from '../components/dashboard/RecentTransactions';
-import { RequestDetailsDrawer } from '../components/dashboard/RequestDetailsDrawer';
-import { ServiceStatus } from '../components/dashboard/ServiceStatus';
+import { TodayPanel } from '../components/dashboard/TodayPanel';
+import { WhatsAppStrip } from '../components/dashboard/WhatsAppStrip';
+import { ContactFormModal } from '../components/contacts/ContactFormModal';
+import { EntrySheet } from '../components/ledger/EntrySheet';
 import { PageHeader } from '../components/layout/PageHeader';
+import { useDashboardSummary } from '../hooks/useDashboardSummary';
 
 export const DashboardPage = () => {
-  const [isDrawerOpen, setDrawerOpen] = useState(false);
+  const { summary, status, error, reload } = useDashboardSummary();
+
+  const [entryType, setEntryType] = useState(null);
+  const [contactOpen, setContactOpen] = useState(false);
+
+  const pendingCount = summary?.pendingCount ?? 0;
 
   return (
     <>
-      <PageHeader title="Dashboard" />
+      <PageHeader
+        title="Overview"
+        actions={
+          <Link
+            to="/pending-actions"
+            className="inline-flex h-9 items-center gap-1.5 rounded-full border border-ink/20 px-3.5 text-[12.5px] font-semibold text-ink transition-colors hover:border-ink/45 hover:bg-paper-soft"
+          >
+            {pendingCount > 0 ? `${pendingCount} pending` : 'Pending actions'}
+          </Link>
+        }
+      />
 
-      <div className="mt-4 grid gap-4 lg:mt-5 lg:grid-cols-[minmax(0,416px)_minmax(0,1fr)]">
-        <ConnectionPanel onOpenDetails={() => setDrawerOpen(true)} />
-        <ServiceStatus />
+      <BalanceBand summary={summary} status={status} error={error} onRetry={reload} />
+
+      <QuickActions onRecord={setEntryType} onAddContact={() => setContactOpen(true)} />
+
+      <div className="mt-4 grid gap-4 lg:grid-cols-3">
+        <TodayPanel summary={summary} status={status} />
+        <PendingPreview />
+        <WhatsAppStrip whatsapp={summary?.whatsapp} />
       </div>
 
-      <BalanceBand />
-      <RecentTransactions />
+      <RecentTransactions summary={summary} status={status} />
 
-      <RequestDetailsDrawer open={isDrawerOpen} onClose={() => setDrawerOpen(false)} />
+      <EntrySheet
+        open={Boolean(entryType)}
+        onClose={() => setEntryType(null)}
+        initialType={entryType ?? 'ADD_CREDIT'}
+        onRecorded={reload}
+      />
+
+      <ContactFormModal open={contactOpen} onClose={() => setContactOpen(false)} onSaved={reload} />
     </>
   );
 };

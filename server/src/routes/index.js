@@ -2,6 +2,8 @@ const { Router } = require('express');
 const authRoutes = require('./auth.routes');
 const contactRoutes = require('./contact.routes');
 const ledgerRoutes = require('./ledger.routes');
+const voiceLogRoutes = require('./voiceLog.routes');
+const pendingActionRoutes = require('./pendingAction.routes');
 const healthRoutes = require('./health.routes');
 
 const router = Router();
@@ -10,6 +12,8 @@ const router = Router();
 router.use('/health', healthRoutes);
 router.use('/auth', authRoutes);
 router.use('/contacts', contactRoutes);
+router.use('/voice-logs', voiceLogRoutes);
+router.use('/pending-actions', pendingActionRoutes);
 
 // The ledger router owns /dashboard, /contacts/:id/entries and /entries/:id/undo,
 // so it is mounted at the root. Contact routes that don't match fall through to it.

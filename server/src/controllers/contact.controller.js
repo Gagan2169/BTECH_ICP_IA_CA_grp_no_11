@@ -1,3 +1,4 @@
+const mongoose = require('mongoose');
 const { Contact, Entry } = require('../models');
 const AppError = require('../utils/AppError');
 const { sendSuccess } = require('../utils/apiResponse');
@@ -7,46 +8,93 @@ const serializeContact = (contact) => ({
   ownerId: String(contact.ownerId),
   name: contact.name,
   aliases: contact.aliases,
-  phone: contact.phone,
+  phone: contact.phone ?? null,
+  notes: contact.notes ?? '',
   balancePaise: contact.balancePaise,
   isActive: contact.isActive,
   createdAt: contact.createdAt,
   updatedAt: contact.updatedAt,
 });
 
+const serializeLastEntry = (entry) =>
+  entry
+    ? {
+        id: String(entry._id),
+        type: entry.type,
+        amountPaise: entry.amountPaise,
+        direction: entry.direction,
+        note: entry.note ?? '',
+        date: entry.date,
+      }
+    : null;
+
 // User input is used in a regex for search, so metacharacters are escaped.
 const escapeRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-/** GET /api/v1/contacts */
+/**
+ * GET /api/v1/contacts?search=&side=lena|dena|settled&sort=name|balance-desc|
+ * balance-asc&includeInactive=
+ *
+ * Each row carries the customer's latest entry, so the directory can show what
+ * happened last without a second request per contact.
+ */
 const listContacts = async (req, res) => {
-  const { search, includeInactive } = req.query;
+  const { search, includeInactive, side, sort } = req.query;
 
-  const filter = { ownerId: req.owner.id };
+  const filter = { ownerId: new mongoose.Types.ObjectId(String(req.owner.id)) };
   if (includeInactive !== 'true') filter.isActive = true;
+
+  if (side === 'lena') filter.balancePaise = { $gt: 0 };
+  else if (side === 'dena') filter.balancePaise = { $lt: 0 };
+  else if (side === 'settled') filter.balancePaise = 0;
 
   if (search) {
     const pattern = new RegExp(escapeRegex(String(search).trim()), 'i');
     filter.$or = [{ name: pattern }, { aliases: pattern }, { phone: pattern }];
   }
 
-  const contacts = await Contact.find(filter).sort({ name: 1 });
+  const sortSpec =
+    sort === 'balance-desc'
+      ? { balancePaise: -1, name: 1 }
+      : sort === 'balance-asc'
+        ? { balancePaise: 1, name: 1 }
+        : { name: 1 };
 
-  return sendSuccess(
-    res,
-    { contacts: contacts.map(serializeContact), count: contacts.length },
-    'Success',
-  );
+  const contacts = await Contact.aggregate([
+    { $match: filter },
+    { $sort: sortSpec },
+    {
+      $lookup: {
+        from: 'entries',
+        let: { contactId: '$_id' },
+        pipeline: [
+          { $match: { $expr: { $eq: ['$contactId', '$$contactId'] } } },
+          { $sort: { date: -1, createdAt: -1 } },
+          { $limit: 1 },
+        ],
+        as: 'lastEntry',
+      },
+    },
+  ]);
+
+  const rows = contacts.map((contact) => ({
+    ...serializeContact(contact),
+    lastEntry: serializeLastEntry(contact.lastEntry?.[0]),
+  }));
+
+  return sendSuccess(res, { contacts: rows, count: rows.length }, 'Success');
 };
 
 /** POST /api/v1/contacts */
 const createContact = async (req, res) => {
-  const { name, phone, aliases } = req.body;
+  const { name, phone, aliases, notes } = req.body;
 
   const contact = await Contact.create({
     ownerId: req.owner.id,
     name,
     phone: phone ?? null,
     aliases: aliases ?? [],
+    notes: notes ?? '',
   });
 
   return sendSuccess(res, { contact: serializeContact(contact) }, 'Contact created', 201);
@@ -65,7 +113,7 @@ const getContact = async (req, res) => {
 
 /** PUT /api/v1/contacts/:id */
 const updateContact = async (req, res) => {
-  const { name, phone, aliases } = req.body;
+  const { name, phone, aliases, notes } = req.body;
 
   // balancePaise is deliberately not updatable: only entries move money.
   const contact = await Contact.findOneAndUpdate(
@@ -74,6 +122,7 @@ const updateContact = async (req, res) => {
       ...(name !== undefined ? { name } : {}),
       ...(phone !== undefined ? { phone } : {}),
       ...(aliases !== undefined ? { aliases } : {}),
+      ...(notes !== undefined ? { notes } : {}),
     },
     { new: true, runValidators: true },
   );

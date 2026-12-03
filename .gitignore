@@ -27,6 +27,15 @@ pnpm-debug.log*
 .DS_Store
 Thumbs.db
 
+# WhatsApp bot: session cookies and downloaded private voice notes
+.wwebjs_auth/
+.wwebjs_cache/
+.wwebjs_media/
+server/.wwebjs_auth/
+server/.wwebjs_media/
+*.session
+*.session-journal
+
 # Misc
 coverage/
 .cache/

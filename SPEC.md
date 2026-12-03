@@ -11,9 +11,9 @@ in Pending Actions.
 | Member | Scope                                             | Status |
 | ------ | ------------------------------------------------- | ------ |
 | 1      | Backend architecture, auth, contacts, ledger, dashboard | Implemented |
-| 2      | Ollama, Hindi number parsing, Whisper/STT         | Not started |
-| 3      | WhatsApp bot integration                          | Not started |
-| 4      | React frontend and dashboard                      | Foundation only |
+| 2      | Ollama, Hindi number parsing, Whisper/STT         | Implemented; requires local services/configuration |
+| 3      | WhatsApp bot integration and AI/ledger bridge      | Implemented; requires linking a WhatsApp account |
+| 4      | React frontend and dashboard                      | In progress |
 
 ## 3. Layering
 
@@ -95,6 +95,9 @@ Indexes: unique partial on `reversesEntryId` (one reversal per entry) and on
 | GET / POST | `/api/v1/contacts/:id/entries` | bearer |
 | POST | `/api/v1/entries/:id/undo` | bearer |
 | GET | `/api/v1/dashboard` | bearer |
+| GET | `/api/v1/whatsapp/status` | bearer |
+| GET | `/api/v1/whatsapp/qr` | bearer |
+| POST | `/api/v1/whatsapp/logout` | bearer |
 | GET | `/api/v1/health` | public |
 | GET | `/api/v1/health/database` | public |
 
@@ -109,4 +112,28 @@ keeps `message: "Munim AI backend is running"` for that contract.
 - Supplying `externalId` makes retries idempotent; the service returns the original entry with
   `duplicate: true`.
 - Member 4 receives paise integers and formats ₹ on the client.
-- No AI, WhatsApp or transcription code exists in this milestone.
+- No AI parsing, transcription or ledger changes live in the bot layer.
+
+## 8. WhatsApp bot contract
+
+| File | Responsibility |
+| ---- | -------------- |
+| `bot/wa.client.js` | the single `whatsapp-web.js` client: QR, status, send, logout, reconnect |
+| `bot/filters.js` | group / broadcast / self / sender / duplicate / type rules (pure, testable) |
+| `bot/replies.js` | all outgoing wording |
+| `bot/messageHandler.js` | text or voice → processor → reply; never touches MongoDB |
+| `bot/whatsapp.routes.js` | `/whatsapp/status`, `/whatsapp/qr`, `/whatsapp/logout`, all bearer-only |
+
+Processor payloads:
+
+```text
+text  → { text, source: 'WHATSAPP', waMessageId, from }
+voice → { audioPath, mimetype, durationSeconds, source: 'WHATSAPP', waMessageId, from, receivedAt }
+```
+
+A processor resolves to `{ handled?, reply?, ... }`; `reply` is sent to the sender. Register them
+with `configureProcessors({ processTextCommand, processVoiceNote })`. Duplicate suppression happens
+before the processor is called, so `waMessageId` can be reused as the ledger `externalId`.
+
+Session (`WHATSAPP_SESSION_PATH`) and downloaded audio (`WHATSAPP_MEDIA_PATH`) are git-ignored and
+never served by the API.

@@ -20,6 +20,13 @@
   --color-scarlet-deep: #b40016;
   --color-scarlet-soft: #fdecee;
 
+  /* Money direction. Two tones only, used on amounts and nothing else:
+     credit = the customer owes you, debit = you owe the customer. */
+  --color-credit: #1a6b45;
+  --color-credit-soft: #eff7f2;
+  --color-debit: #94501a;
+  --color-debit-soft: #fbf3ea;
+
   --radius-container: 10px;
   --radius-panel: 16px;
 
@@ -101,6 +108,23 @@
   to {
     opacity: 1;
   }
+}
+
+@keyframes pulse-soft {
+  0%,
+  100% {
+    opacity: 0.55;
+  }
+  50% {
+    opacity: 0.9;
+  }
+}
+
+/* Placeholder rows while a table loads. No invented values, just shape. */
+@utility skeleton-bar {
+  border-radius: 4px;
+  background-color: var(--color-disc);
+  animation: pulse-soft 1.6s ease-in-out infinite;
 }
 
 @utility sheet-enter {

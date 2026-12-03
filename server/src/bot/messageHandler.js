@@ -4,8 +4,8 @@ const replies = require('./replies');
 
 /**
  * Turns an accepted WhatsApp message into a processing request and sends the
- * reply. It never touches MongoDB or the ledger — the injected processors do
- * that, today with the AI module, later with whatever replaces it.
+ * reply. It never touches MongoDB or the ledger — the injected processing
+ * service handles transcription, AI parsing, and any ledger operation.
  *
  * Payload contract handed to the AI module:
  *   text  → { text, source: 'WHATSAPP', waMessageId, from }

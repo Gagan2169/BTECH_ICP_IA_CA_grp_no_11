@@ -16,8 +16,8 @@ const replies = require('./replies');
  *   sendWhatsAppMessage(number, message), logoutWhatsApp(), shutdownWhatsApp(),
  *   configureProcessors({ processTextCommand, processVoiceNote })
  *
- * Member 2 plugs the AI in through configureProcessors() — nothing here parses
- * language, writes to MongoDB, or posts ledger entries.
+ * The server registers the AI/ledger processors through configureProcessors();
+ * this client itself never parses language or writes to MongoDB.
  */
 
 const STATUS = Object.freeze({
@@ -49,7 +49,7 @@ let reconnectTimer = null;
 let isStarting = false;
 let isShuttingDown = false;
 
-// Filled in by Member 2 later. Until then the defaults below answer honestly.
+// Registered by server.js before the client starts receiving messages.
 const processors = {
   processTextCommand: null,
   processVoiceNote: null,
@@ -60,6 +60,9 @@ const messageFilter = createMessageFilter({ ownerNumber: config.whatsappOwnerNum
 const messageHandler = createMessageHandler({
   sendMessage: (to, text) => sendWhatsAppMessage(to, text),
   mediaDirectory: config.whatsappMediaPath,
+  // Voice notes are kept so the owner can play them back from Voice Logs.
+  // They are served only through the authenticated audio endpoint.
+  keepAudioFiles: true,
   processTextCommand: async (payload) =>
     processors.processTextCommand
       ? processors.processTextCommand(payload)
@@ -76,6 +79,10 @@ const getWhatsAppStatus = () => ({
   status,
   connected: status === STATUS.READY,
   clientInitialized: Boolean(client),
+  // The WhatsApp account this server is linked to, when it is known.
+  linkedNumber: client?.info?.wid?.user ?? null,
+  linkedName: client?.info?.pushname ?? null,
+  platform: client?.info?.platform ?? null,
   ownerConfigured: Boolean(config.whatsappOwnerNumber),
   qrAvailable: Boolean(currentQrDataUrl),
   qrGeneratedAt,

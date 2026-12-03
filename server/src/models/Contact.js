@@ -25,6 +25,14 @@ const contactSchema = new mongoose.Schema(
       trim: true,
       default: null,
     },
+    // Free text the shopkeeper keeps about this customer (shop, address…).
+    // Informational only: nothing calculates from it.
+    notes: {
+      type: String,
+      trim: true,
+      maxlength: 500,
+      default: '',
+    },
     // Cached running balance in paise. Authoritative value is always
     // SUM(amountPaise * direction) over Entry — see ledger.service.js.
     balancePaise: {
