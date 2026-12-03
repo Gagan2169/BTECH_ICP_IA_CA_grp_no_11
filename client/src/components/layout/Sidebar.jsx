@@ -1,0 +1,67 @@
+import { API_BASE_URL } from '../../lib/api';
+import {
+  CONNECTION_LABELS,
+  connectionDotColor,
+} from '../../lib/connection';
+import { useConnection } from '../../context/ConnectionContext';
+import { NAV_ITEMS } from '../../constants/navigation';
+import { NavLink } from 'react-router-dom';
+
+export const Sidebar = () => {
+  const { status } = useConnection();
+
+  return (
+    <aside className="fixed inset-y-0 left-0 z-30 hidden w-[224px] flex-col bg-paper-soft px-4 py-5 lg:flex">
+      <div className="flex items-center gap-2.5 px-2 pb-7">
+        <span className="grid size-9 shrink-0 place-items-center rounded-[10px] bg-ink font-display text-[15px] text-paper">
+          M
+        </span>
+        <span className="min-w-0 leading-tight">
+          <span className="block font-display text-[15px] tracking-[-0.01em] text-ink">Munim AI</span>
+          <span className="block truncate text-[11.5px] text-ink/50">WhatsApp voice khata</span>
+        </span>
+      </div>
+
+      <nav aria-label="Primary">
+        <ul className="flex flex-col gap-1">
+          {NAV_ITEMS.map(({ to, label, icon: Icon, end }) => (
+            <li key={to}>
+              <NavLink
+                to={to}
+                end={end}
+                className={({ isActive }) =>
+                  `flex h-11 items-center gap-3 rounded-full px-4 text-[13.5px] transition-colors duration-150 ${
+                    isActive
+                      ? 'bg-scarlet font-semibold text-white'
+                      : 'font-medium text-ink/65 hover:bg-ink/[0.06] hover:text-ink'
+                  }`
+                }
+              >
+                {({ isActive }) => (
+                  <>
+                    <Icon
+                      className="size-[18px] shrink-0"
+                      strokeWidth={isActive ? 2.2 : 1.7}
+                      aria-hidden="true"
+                    />
+                    <span className="truncate">{label}</span>
+                  </>
+                )}
+              </NavLink>
+            </li>
+          ))}
+        </ul>
+      </nav>
+
+      <div className="mt-auto rounded-container border border-rule bg-paper px-3 py-2.5">
+        <div className="flex items-center gap-2">
+          <span className={`size-2 shrink-0 rounded-full ${connectionDotColor(status)}`} aria-hidden="true" />
+          <span className="text-[12px] font-semibold text-ink">{CONNECTION_LABELS[status]}</span>
+        </div>
+        <p className="mt-1 truncate font-mono text-[10.5px] text-ink/40">{API_BASE_URL}</p>
+      </div>
+    </aside>
+  );
+};
+
+export default Sidebar;
