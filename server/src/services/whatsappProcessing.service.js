@@ -33,6 +33,12 @@ try {
 }
 
 const MONEY_INTENTS = ['ADD_CREDIT', 'PAYMENT_RECEIVED', 'ADD_DEBIT', 'PAYMENT_MADE'];
+const ACTIVE_STATUSES = [
+  VOICE_LOG_STATUS.RECEIVED,
+  VOICE_LOG_STATUS.TRANSCRIBING,
+  VOICE_LOG_STATUS.TRANSCRIBED,
+  VOICE_LOG_STATUS.PROCESSING,
+];
 
 const REPLY = {
   aiUnavailable:
@@ -585,13 +591,60 @@ const processDashboardVoiceNote = async ({
   };
 };
 
-// A log in one of these states already has work in flight.
-const ACTIVE_STATUSES = [
-  VOICE_LOG_STATUS.RECEIVED,
-  VOICE_LOG_STATUS.TRANSCRIBING,
-  VOICE_LOG_STATUS.TRANSCRIBED,
-  VOICE_LOG_STATUS.PROCESSING,
-];
+const processDashboardTextCommand = async ({ ownerId, text, idempotencyKey } = {}) => {
+  const owner = await Owner.findById(ownerId).select('_id name').lean();
+  if (!owner) {
+    throw AppError.notFound('OWNER_NOT_FOUND', 'Authenticated owner account was not found');
+  }
+
+  const toResult = (log, fallback, duplicated) => {
+    if (!log) throw new Error('Dashboard chat log was not found after processing');
+    const processing = ACTIVE_STATUSES.includes(log.status);
+    return {
+      logId: String(log._id),
+      status: log.status,
+      transcript: log.transcript?.text ?? '',
+      reply: log.replyText || (processing
+        ? 'This command is already being processed.'
+        : log.errorMessage || fallback || 'This command was already processed.'),
+      pendingActionId: log.pendingActionId ? String(log.pendingActionId) : null,
+      contactId: log.contactId ? String(log.contactId) : null,
+      contactCreated: Boolean(log.ai?.contactCreated),
+      entryId: log.entryId ? String(log.entryId) : null,
+      error: log.errorMessage || null,
+      processing,
+      duplicated,
+    };
+  };
+
+  const existing = await VoiceLog.findOne({ ownerId: owner._id, idempotencyKey }).lean();
+  if (existing) return toResult(existing, null, true);
+
+  let log;
+  try {
+    log = await VoiceLog.create({
+      ownerId: owner._id,
+      source: 'DASHBOARD',
+      idempotencyKey,
+      kind: 'text',
+      senderNumber: 'Dashboard chat',
+      transcript: { text },
+      status: VOICE_LOG_STATUS.RECEIVED,
+      receivedAt: new Date(),
+    });
+  } catch (error) {
+    if (error.code !== 11000) throw error;
+    const duplicate = await VoiceLog.findOne({ ownerId: owner._id, idempotencyKey }).lean();
+    if (!duplicate) throw error;
+    return toResult(duplicate, null, true);
+  }
+
+  await updateLog(log._id, { status: VOICE_LOG_STATUS.PROCESSING });
+  const result = await run({ owner, log, text });
+  const completedLog = await VoiceLog.findById(log._id).lean();
+
+  return toResult(completedLog, result.reply, false);
+};
 
 /**
  * Runs an already-received voice note through the pipeline again. The audio is
@@ -666,6 +719,7 @@ module.exports = {
   processTextCommand,
   processVoiceNote,
   processDashboardVoiceNote,
+  processDashboardTextCommand,
   reprocessVoiceLog,
   resolveOwner,
   mapReason,

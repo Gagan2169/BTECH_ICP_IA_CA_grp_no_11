@@ -51,7 +51,7 @@ export const RecentTransactions = ({ summary, status }) => {
             to="/ledger"
             className="text-[11.5px] font-semibold text-ink underline decoration-ink/25 underline-offset-2 hover:decoration-ink"
           >
-            View ledger
+            View transactions
           </Link>
         </span>
       </div>

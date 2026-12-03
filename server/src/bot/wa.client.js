@@ -10,6 +10,7 @@ const AppError = require('../utils/AppError');
 
 const {
   createMessageFilter,
+  getMessageId,
   normalizeNumber,
 } = require('./filters');
 
@@ -125,6 +126,81 @@ let isStarting = false;
 // Prevents reconnection while the application is shutting down.
 
 let isShuttingDown = false;
+
+const BOT_SENT_MESSAGE_TTL_MS = 5 * 60 * 1000;
+const botSentMessageIds = new Map();
+const PENDING_BOT_MESSAGE_TTL_MS = 30 * 1000;
+const pendingBotMessages = new Map();
+
+const pendingMessageKey = (chatId, body) => JSON.stringify([
+  normalizeNumber(chatId),
+  String(body),
+]);
+
+const removePendingBotMessage = (pending) => {
+  const entries = pendingBotMessages.get(pending.key);
+  if (!entries) return;
+
+  const remaining = entries.filter((entry) => entry !== pending.entry);
+  if (remaining.length) pendingBotMessages.set(pending.key, remaining);
+  else pendingBotMessages.delete(pending.key);
+  clearTimeout(pending.entry.timer);
+};
+
+const rememberPendingBotMessage = (chatId, body) => {
+  const key = pendingMessageKey(chatId, body);
+  const entry = { expiresAt: Date.now() + PENDING_BOT_MESSAGE_TTL_MS };
+  const entries = pendingBotMessages.get(key) ?? [];
+  entries.push(entry);
+  pendingBotMessages.set(key, entries);
+
+  entry.timer = setTimeout(
+    () => removePendingBotMessage({ key, entry }),
+    PENDING_BOT_MESSAGE_TTL_MS,
+  );
+  entry.timer.unref?.();
+
+  return { key, entry };
+};
+
+const consumePendingBotMessage = (message) => {
+  const key = pendingMessageKey(message.to, message.body);
+  const entries = pendingBotMessages.get(key);
+  if (!entries) return false;
+
+  while (entries.length) {
+    const entry = entries.shift();
+    clearTimeout(entry.timer);
+    if (entry.expiresAt >= Date.now()) {
+      if (entries.length) pendingBotMessages.set(key, entries);
+      else pendingBotMessages.delete(key);
+      return true;
+    }
+  }
+
+  pendingBotMessages.delete(key);
+  return false;
+};
+
+const rememberBotSentMessage = (message) => {
+  const messageId = getMessageId(message);
+  if (!messageId) return;
+
+  const cutoff = Date.now() - BOT_SENT_MESSAGE_TTL_MS;
+  for (const [id, sentAt] of botSentMessageIds) {
+    if (sentAt < cutoff) botSentMessageIds.delete(id);
+  }
+  botSentMessageIds.set(messageId, Date.now());
+};
+
+const consumeBotSentMessage = (message) => {
+  const messageId = getMessageId(message);
+  if (!messageId || !botSentMessageIds.has(messageId)) return false;
+
+  const sentAt = botSentMessageIds.get(messageId);
+  botSentMessageIds.delete(messageId);
+  return Date.now() - sentAt <= BOT_SENT_MESSAGE_TTL_MS;
+};
 
 
 // --------------------------------------------------
@@ -254,6 +330,12 @@ const isReady = () => {
  */
 
 const getWhatsAppStatus = () => {
+  const linkedNumber = client?.info?.wid?.user ?? null;
+  const selfChatEnabled = Boolean(
+    status === STATUS.READY &&
+    config.whatsappOwnerNumber &&
+    normalizeNumber(linkedNumber) === config.whatsappOwnerNumber,
+  );
 
   return {
     status,
@@ -263,7 +345,9 @@ const getWhatsAppStatus = () => {
     clientInitialized: Boolean(client),
 
     // WhatsApp account number linked to this server.
-    linkedNumber: client?.info?.wid?.user ?? null,
+    linkedNumber,
+
+    selfChatEnabled,
 
     // Display name of the linked WhatsApp account.
     linkedName: client?.info?.pushname ?? null,
@@ -432,10 +516,17 @@ const sendWhatsAppMessage = async (number, message) => {
     : `${normalizeNumber(number)}@c.us`;
 
   // Send the message using the active WhatsApp client.
-  return client.sendMessage(
-    chatId,
-    String(message),
-  );
+  const content = String(message);
+  const pending = rememberPendingBotMessage(chatId, content);
+  try {
+    const sent = await client.sendMessage(chatId, content);
+    if (sent) rememberBotSentMessage(sent);
+    else removePendingBotMessage(pending);
+    return sent;
+  } catch (error) {
+    removePendingBotMessage(pending);
+    throw error;
+  }
 
 };
 
@@ -517,10 +608,10 @@ const scheduleReconnect = () => {
  * is allowed to be processed.
  */
 
-const handleIncomingMessage = async (message) => {
+const handleIncomingMessage = async (message, options = {}) => {
 
   // Evaluate the incoming message.
-  const decision = messageFilter.evaluate(message);
+  const decision = messageFilter.evaluate(message, options);
 
   // Ignore messages that do not pass the filter.
   if (!decision.accepted) {
@@ -727,8 +818,8 @@ const attachClientEvents = (waClient) => {
   // INCOMING MESSAGE EVENT
   // ----------------------------------------------
 
-  // This event fires for incoming and outgoing messages.
-  // The message filter rejects messages sent by our own account.
+  // The message event is for incoming messages; outgoing self-chat commands
+  // are handled through message_create below.
 
   waClient.on('message', (message) => {
 
@@ -740,6 +831,29 @@ const attachClientEvents = (waClient) => {
 
     });
 
+  });
+
+  // The message event excludes messages sent by this account. Accept only
+  // self-chat commands when the configured owner is the linked account.
+  waClient.on('message_create', (message) => {
+    if (!message.fromMe) return;
+
+    const linkedNumber = normalizeNumber(waClient.info?.wid?.user);
+    const ownerNumber = normalizeNumber(config.whatsappOwnerNumber);
+    const selfChatNumber = normalizeNumber(message.to);
+    const isOwnerSelfChat =
+      Boolean(linkedNumber) &&
+      linkedNumber === ownerNumber &&
+      selfChatNumber === linkedNumber;
+
+    if (!isOwnerSelfChat) return;
+    if (consumeBotSentMessage(message) || consumePendingBotMessage(message)) return;
+
+    setImmediate(() => {
+      handleIncomingMessage(message, { ownerSelfChat: true }).catch((error) => {
+        console.error(`  ✖ WhatsApp self-chat handling crashed: ${error.message}`);
+      });
+    });
   });
 
 };

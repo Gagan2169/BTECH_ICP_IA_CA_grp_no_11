@@ -39,6 +39,7 @@ const getActivity = async (ownerId) => {
       status: status.status,
       connected: Boolean(status.connected),
       linkedNumber: status.linkedNumber ?? null,
+      selfChatEnabled: Boolean(status.selfChatEnabled),
       linkedName: status.linkedName ?? null,
       connectedAt: status.connectedAt ?? null,
       lastError: status.lastError ?? null,

@@ -5,7 +5,7 @@ import { Button } from '../components/ui/Button';
 export const NotFoundPage = () => (
   <>
     <PageHeader title="Page not found" description="This route is not part of the current build." />
-    <Button as={Link} to="/" className="mt-4">
+    <Button as={Link} to="/dashboard" className="mt-4">
       Back to dashboard
     </Button>
   </>

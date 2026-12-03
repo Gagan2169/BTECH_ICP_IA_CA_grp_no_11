@@ -8,7 +8,7 @@ import { useAuth } from '../context/AuthContext';
 import { splitAuthError } from '../lib/authErrors';
 
 const safeRedirect = (value) =>
-  typeof value === 'string' && value.startsWith('/') && !value.startsWith('//') ? value : '/';
+  typeof value === 'string' && value.startsWith('/') && !value.startsWith('//') ? value : '/dashboard';
 
 export const LoginPage = () => {
   const { signIn, status } = useAuth();

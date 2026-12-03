@@ -6,6 +6,7 @@ import { QuickActions } from '../components/dashboard/QuickActions';
 import { RecentTransactions } from '../components/dashboard/RecentTransactions';
 import { TodayPanel } from '../components/dashboard/TodayPanel';
 import { VoiceInputCard } from '../components/dashboard/VoiceInputCard';
+import { ChatInputCard } from '../components/dashboard/ChatInputCard';
 import { WhatsAppStrip } from '../components/dashboard/WhatsAppStrip';
 import { ContactFormModal } from '../components/contacts/ContactFormModal';
 import { EntrySheet } from '../components/ledger/EntrySheet';
@@ -21,7 +22,7 @@ export const DashboardPage = () => {
   return (
     <>
       <PageHeader
-        title="Overview"
+        title="Ledger"
         actions={
           <Link
             to="/pending-actions"
@@ -34,6 +35,7 @@ export const DashboardPage = () => {
       <BalanceBand summary={summary} status={status} error={error} onRetry={reload} />
       <QuickActions onRecord={setEntryType} onAddContact={() => setContactOpen(true)} />
       <VoiceInputCard onProcessed={reload} />
+      <ChatInputCard onProcessed={reload} />
 
       <div className="mt-4 grid gap-4 lg:grid-cols-3">
         <TodayPanel summary={summary} status={status} />

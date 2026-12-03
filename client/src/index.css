@@ -1,13 +1,25 @@
 @import 'tailwindcss';
 
+@font-face {
+  font-family: 'Roobert Mono Trial';
+  src: url('/RoobertMonoTRIAL-HeavyItalic-BF67243fd2d8a65.otf') format('opentype');
+  font-style: italic;
+  font-weight: 900;
+  font-display: swap;
+}
+
+.font-display {
+  font-weight: 900;
+  font-style: italic;
+}
+
 /* ------------------------------------------------------------------
-   Design tokens — "Primary Scarlet"
-   Ground is white; scarlet is reserved for selected navigation, the
-   retry action and genuine failures. Nothing else gets an accent.
+   Design tokens — blue navigation; scarlet is reserved for retry actions
+   and genuine failures.
 ------------------------------------------------------------------- */
 @theme {
   --font-sans: 'Hind Madurai', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
-  --font-display: 'Archivo Black', 'Arial Black', ui-sans-serif, system-ui, sans-serif;
+  --font-display: 'Roobert Mono Trial', 'Archivo Black', 'Arial Black', ui-sans-serif, system-ui, sans-serif;
   --font-mono: ui-monospace, 'Cascadia Mono', Consolas, 'Liberation Mono', monospace;
 
   --color-paper: #fefefe;
@@ -19,6 +31,9 @@
   --color-scarlet: #e0001b;
   --color-scarlet-deep: #b40016;
   --color-scarlet-soft: #fdecee;
+  --color-brand: #2563eb;
+  --color-brand-deep: #1d4ed8;
+  --color-brand-soft: #eaf1ff;
 
   /* Money direction. Two tones only, used on amounts and nothing else:
      credit = the customer owes you, debit = you owe the customer. */
@@ -34,9 +49,31 @@
   --shadow-plaque: 0 4px 0 0 var(--color-ink);
 }
 
+html[data-theme='dark'] {
+  color-scheme: dark;
+  --color-paper: #07090d;
+  --color-paper-soft: #0d1118;
+  --color-ink: #f0f4fb;
+  --color-ink-muted: #aab7ca;
+  --color-rule: #252b35;
+  --color-disc: #171d26;
+  --color-scarlet: #ff6578;
+  --color-scarlet-deep: #ff9aa7;
+  --color-scarlet-soft: #3a202a;
+  --color-brand: #4b83f5;
+  --color-brand-deep: #78a1ff;
+  --color-brand-soft: #141d2a;
+  --color-credit: #5bd6a0;
+  --color-credit-soft: #13261f;
+  --color-debit: #f0b879;
+  --color-debit-soft: #2a2119;
+  --shadow-sheet: 0 24px 48px -24px rgb(0 0 0 / 0.7);
+}
+
 @layer base {
   html {
     -webkit-text-size-adjust: 100%;
+    color-scheme: light;
   }
 
   body {

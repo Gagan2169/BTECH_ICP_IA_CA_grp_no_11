@@ -587,7 +587,7 @@ const createMessageHandler = ({
 
 
         // Extract the sender's WhatsApp chat ID.
-        const from = String(message.from || '');
+        const from = String(message.fromMe ? message.to || '' : message.from || '');
 
 
 

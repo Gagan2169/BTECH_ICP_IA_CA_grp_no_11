@@ -1,6 +1,5 @@
 import { Outlet } from 'react-router-dom';
-import { MobileNav } from './MobileNav';
-import { Sidebar } from './Sidebar';
+import { Navbar } from './Navbar';
 
 export const AppShell = () => (
   <div className="min-h-screen bg-paper text-ink">
@@ -11,18 +10,10 @@ export const AppShell = () => (
       Skip to content
     </a>
 
-    <Sidebar />
-
-    <div className="lg:pl-[224px]">
-      <main
-        id="main"
-        className="mx-auto w-full max-w-[1240px] px-4 pb-28 pt-5 sm:px-6 lg:px-8 lg:pb-12 lg:pt-7"
-      >
-        <Outlet />
-      </main>
-    </div>
-
-    <MobileNav />
+    <Navbar />
+    <main id="main" className="mx-auto w-full max-w-[1400px] px-4 pb-10 pt-5 sm:px-6 lg:px-8 lg:pt-8">
+      <Outlet />
+    </main>
   </div>
 );
 

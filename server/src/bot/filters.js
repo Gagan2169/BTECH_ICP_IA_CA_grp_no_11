@@ -219,7 +219,7 @@ const createMessageFilter = ({
      * accepted → Whether the message is allowed.
      * reason   → Why the message was accepted or rejected.
      */
-    const evaluate = (message) => {
+    const evaluate = (message, { ownerSelfChat = false } = {}) => {
 
 
         // Rule 1: Reject empty or missing messages.
@@ -237,7 +237,7 @@ const createMessageFilter = ({
 
 
         // Rule 2: Ignore messages sent by our own WhatsApp account.
-        if (message.fromMe) {
+        if (message.fromMe && !ownerSelfChat) {
 
             return {
 
@@ -251,7 +251,7 @@ const createMessageFilter = ({
 
 
         // Get the sender's WhatsApp chat ID.
-        const chatId = String(message.from || '');
+        const chatId = String(message.fromMe ? message.to || '' : message.from || '');
 
 
         // Rule 3: Ignore WhatsApp status broadcasts.

@@ -22,6 +22,13 @@ const shortDateFormatter = new Intl.DateTimeFormat('en-IN', {
   hour12: false,
 });
 
+const indiaDateFormatter = new Intl.DateTimeFormat('en-GB', {
+  timeZone: 'Asia/Kolkata',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+});
+
 /**
  * Intl formatters reject strings, and the API sends ISO strings. Everything is
  * normalised here, and an unusable value returns null instead of throwing —
@@ -49,6 +56,21 @@ export const formatDateTime = (value) => {
 export const formatShortDate = (value) => {
   const date = toDate(value);
   return date ? shortDateFormatter.format(date) : null;
+};
+
+/** YYYY-MM-DD in the shop's timezone, used by date inputs and "today" links. */
+export const toIndiaDateInputValue = (value = new Date()) => {
+  const date = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(date.getTime())) return '';
+  const parts = Object.fromEntries(indiaDateFormatter.formatToParts(date).map(({ type, value: part }) => [type, part]));
+  return `${parts.year}-${parts.month}-${parts.day}`;
+};
+
+/** Date-only ledger filters use inclusive India-day boundaries. */
+export const indiaDateBoundary = (value, edge) => {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value ?? '')) return '';
+  const time = edge === 'end' ? '23:59:59.999' : '00:00:00.000';
+  return `${value}T${time}+05:30`;
 };
 
 /** "320 ms" / "1.4 s" */

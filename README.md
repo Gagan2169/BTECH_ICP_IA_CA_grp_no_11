@@ -115,13 +115,16 @@ Set `OLLAMA_MODEL` to a model already pulled on the Ollama server; `qwen2.5:3b` 
 default. `GET /api/v1/health/ai` reports ffmpeg, the Ollama model and the STT environment, so the
 Voice Logs page can name exactly what is missing.
 
-The dashboard also has a microphone recorder on Overview. It uploads the recording over the
+The Ledger page also has a microphone recorder. It uploads the recording over the
 authenticated `/api/v1/voice-input` endpoint and uses the same Whisper → Ollama → ledger pipeline.
 The upload is retained in Voice Logs. Uncertain commands go to Pending Actions and do not change the
 ledger until you confirm them. A clearly named, previously unknown customer may be created without
 a phone number when transcription and AI agree on the amount with high confidence; that transaction
 is then recorded and its new balance returned. Ambiguous names or amounts still require review.
 You can add the phone number from that customer's page.
+The Ledger chat accepts standalone Hindi/Hinglish text commands through the same parser and ledger
+safeguards. It uses `/api/v1/chat-input`, records the request in Voice Logs, and requires confirmation
+for ambiguous entries. Light/dark appearance is available from the navbar and is saved locally.
 
 For Ollama in Docker, use the base URL reachable **from the Node server**. Since your Ollama
 container publishes port `1120` on this computer, set `OLLAMA_URL=http://localhost:1120`:
@@ -389,7 +392,7 @@ Set `WHATSAPP_AUTO_START=false` to run the REST API without launching a browser 
 | ------ | ------- |
 | `GROUP_MESSAGE` | anything from `…@g.us` |
 | `STATUS_BROADCAST` | `status@broadcast` |
-| `FROM_SELF` | the bot's own outgoing messages (`fromMe`) |
+| `FROM_SELF` | outgoing messages, except owner commands sent to the linked account's own chat |
 | `OWNER_NOT_CONFIGURED` | everything, when `WHATSAPP_OWNER_NUMBER` is empty |
 | `UNAUTHORIZED_SENDER` | any number that is not the owner |
 | `UNSUPPORTED_TYPE` | images, stickers, documents, polls |
@@ -404,6 +407,8 @@ Groups, broadcasts, strangers and duplicates are dropped before any download or 
   `{ audioPath, mimetype, durationSeconds, source: 'WHATSAPP', waMessageId, from, receivedAt }`
   goes to the voice processor. Audio is retained for the authenticated Voice Logs audio endpoint;
   the folder is git-ignored.
+- If the owner number and linked bot number are the same, send commands in that account's own chat.
+  The bot ignores its own replies. The WhatsApp page shows whether self-chat commands are enabled.
 - To test, send a voice note from the configured owner phone to the linked bot number, for example
   “Ramesh ko sau rupaye udhaar diye”. Use an existing contact named Ramesh. When the command is clear,
   the bot records the transaction and replies with Ramesh's new balance; uncertain commands are not
@@ -438,8 +443,9 @@ device*, and scan the code in the panel.
 and press *Get pairing code*. Type the eight-character code into WhatsApp under *Linked devices →
 Link with phone number*. The code is owner-only and expires in a few minutes.
 
-Use a **different number** for the bot than the owner's: WhatsApp reports messages sent by the
-linked account itself as outgoing, and the bot ignores those.
+Use a different number for the bot if the owner will send commands from another phone. For a
+single-number setup, set `WHATSAPP_OWNER_NUMBER` to the linked account's number and send commands
+in its own chat. The bot filters its own replies to avoid processing them again.
 
 The same actions are available over HTTP if you prefer curl: `POST /whatsapp/connect`,
 `POST /whatsapp/pair`, `GET /whatsapp/qr`, `POST /whatsapp/logout` — all with a bearer token.
@@ -498,7 +504,8 @@ also in `GET /whatsapp/status` as `lastError`. Puppeteer needs a working Chrome 
 elsewhere.
 
 **The bot ignores my messages** — `WHATSAPP_OWNER_NUMBER` must match the sender's digits with
-country code, no `+`, and `GET /whatsapp/status` must report `ownerConfigured: true`.
+country code, no `+`. For self-chat, it must also match the linked account; check the self-chat
+status on the WhatsApp page.
 
 **Status is `auth_failure`** — the saved session is invalid. `POST /whatsapp/logout`, restart, and
 scan the fresh QR.
@@ -527,10 +534,11 @@ integer paise and are formatted with Indian digit grouping only at the edge.
 
 | Screen | Route | What it shows |
 | ------ | ----- | ------------- |
-| Overview | `/` | Lena/Dena, active customers, transactions today, microphone recorder, today's breakdown, the pending queue, WhatsApp state, recent transactions |
+| Intro page | `/` | What Munim AI does, a chat preview, and sign-in links |
+| Ledger | `/dashboard` | Lena/Dena, active customers, transactions today, microphone recorder, today's breakdown, the pending queue, WhatsApp state, recent transactions |
 | Contacts | `/contacts` | Every customer with balance direction, latest entry, search, balance filters, add/edit |
 | Customer ledger | `/contacts/:id` | Balance plaque, four lifetime totals, history with reversal actions, manual transaction entry, archive |
-| Ledger | `/ledger` | All transactions with customer/amount/type/date filters, sort and paging |
+| Transactions | `/ledger` | All transactions with customer/amount/type/date filters, sort and paging |
 | Voice logs | `/voice-logs` | Every message the AI read, its transcript, extraction, timings, error and (when retained) secure audio |
 | Pending actions | `/pending-actions` | Queue plus review workspace: source message, editable proposal, confirm/edit/reject |
 | WhatsApp | `/whatsapp` | Connection state, linked number, last message, last successful processing, QR/pairing, test message |
@@ -546,6 +554,7 @@ integer paise and are formatted with Indian digit grouping only at the edge.
 | GET | `/api/v1/voice-logs/:id` | One log in full |
 | GET | `/api/v1/voice-logs/:id/audio` | Streams the retained recording; bearer token required, no public path |
 | POST | `/api/v1/voice-input` | Accepts authenticated raw audio (max 25 MB) and processes a dashboard recording idempotently |
+| POST | `/api/v1/chat-input` | Processes an authenticated Hindi/Hinglish text command idempotently through the AI/ledger pipeline |
 | POST | `/api/v1/voice-logs/:id/reprocess` | Runs retained audio through the pipeline again; ledger keeps the same `externalId` |
 | GET | `/api/v1/pending-actions` | Queue with counts |
 | PUT | `/api/v1/pending-actions/:id` | Saves an edit without posting |

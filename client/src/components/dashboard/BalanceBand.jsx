@@ -1,3 +1,5 @@
+import { ArrowUpRight } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import { formatINROrUnavailable, UNAVAILABLE } from '../../lib/currency';
 import { Panel } from '../ui/Panel';
 
@@ -65,9 +67,20 @@ export const BalanceBand = ({ summary, status, error, onRetry }) => {
       <div className="grid divide-y divide-rule sm:grid-cols-2 sm:divide-x sm:divide-y-0 lg:grid-cols-[1fr_1fr_0.62fr_0.78fr]">
         {metrics.map(({ key, label, note, value, isAvailable }) => (
           <div key={key} className="px-5 py-4 lg:px-6">
-            <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
-              <span className="text-[13px] font-semibold text-ink">{label}</span>
-              <span className="text-[11px] text-ink/40">{note}</span>
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <span className="block text-[13px] font-semibold text-ink">{label}</span>
+                <span className="mt-0.5 block text-[11px] text-ink/40">{note}</span>
+              </div>
+              {key === 'today' ? (
+                <Link
+                  to="/ledger?range=today"
+                  aria-label="Open today's transactions"
+                  className="inline-flex h-7 shrink-0 items-center gap-0.5 rounded-full border border-rule bg-paper px-2 text-[10.5px] font-semibold text-ink/70 transition-colors hover:bg-paper-soft hover:text-ink"
+                >
+                  Open <ArrowUpRight className="size-3" aria-hidden="true" />
+                </Link>
+              ) : null}
             </div>
             <p
               className={`mt-2.5 text-[28px] font-semibold leading-none tabular-nums ${

@@ -111,6 +111,13 @@ export const WhatsAppPage = () => {
             <p className="mt-1 text-[11.5px] tabular-nums text-ink/45">
               {connection?.linkedNumber ? `Linked: ${connection.linkedNumber}` : 'No linked number reported'}
             </p>
+            {isConnected ? (
+              <p className="mt-1 text-[11.5px] text-ink/45">
+                {connection.selfChatEnabled
+                  ? 'Self-chat commands are enabled for this number.'
+                  : 'Send commands from the configured owner phone.'}
+              </p>
+            ) : null}
             {connection?.connectedAt ? (
               <p className="text-[11.5px] text-ink/35">Since {formatDateTime(connection.connectedAt)}</p>
             ) : null}

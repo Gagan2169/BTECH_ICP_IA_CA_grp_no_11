@@ -1,5 +1,6 @@
 import { Navigate, Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
+import { BrandMark } from '../brand/BrandMark';
 
 export const ProtectedRoute = () => {
   const { isAuthenticated, isLoading } = useAuth();
@@ -9,9 +10,7 @@ export const ProtectedRoute = () => {
     return (
       <div className="grid min-h-screen place-items-center bg-paper px-4 text-ink">
         <div className="text-center">
-          <div className="mx-auto grid size-10 place-items-center rounded-[10px] bg-ink font-display text-[16px] text-paper">
-            M
-          </div>
+          <BrandMark className="size-10" />
           <p className="mt-3 text-[13px] text-ink/55">Checking session…</p>
         </div>
       </div>

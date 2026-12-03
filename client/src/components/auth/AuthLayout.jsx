@@ -1,6 +1,8 @@
 import { useConnection } from '../../context/ConnectionContext';
 import { CONNECTION_LABELS, connectionDotColor } from '../../lib/connection';
 import { formatDuration, formatTime } from '../../lib/date';
+import { BrandMark } from '../brand/BrandMark';
+import { ThemeToggle } from '../ui/ThemeToggle';
 
 /**
  * The auth sheet: one flat page, one double-keyline plaque, no cards.
@@ -48,14 +50,15 @@ const BackendState = () => {
 export const AuthLayout = ({ title, description, children, footer }) => (
   <div className="min-h-screen bg-paper px-4 py-8 sm:px-6 lg:py-12">
     <div className="mx-auto w-full max-w-[520px]">
-      <div className="flex items-center gap-2.5">
-        <span className="grid size-9 shrink-0 place-items-center rounded-[10px] bg-ink font-display text-[15px] text-paper">
-          M
-        </span>
-        <span className="leading-tight">
-          <span className="block font-display text-[15px] tracking-[-0.01em] text-ink">Munim AI</span>
-          <span className="block text-[11.5px] text-ink/50">WhatsApp voice khata</span>
-        </span>
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2.5">
+          <BrandMark />
+          <span className="leading-tight">
+            <span className="block font-display text-[15px] tracking-[-0.01em] text-ink">Munim AI</span>
+            <span className="block text-[11.5px] text-ink/50">WhatsApp voice khata</span>
+          </span>
+        </div>
+        <ThemeToggle />
       </div>
 
       <div className="mt-10 lg:mt-14">

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { Plus, Search } from 'lucide-react';
 import { PageHeader } from '../components/layout/PageHeader';
 import { EntrySheet } from '../components/ledger/EntrySheet';
@@ -12,7 +12,7 @@ import { Panel } from '../components/ui/Panel';
 import { SkeletonRows } from '../components/ui/Skeleton';
 import { TRANSACTION_FILTERS, transactionType } from '../constants/ledger';
 import { useLedgerSearch } from '../hooks/useLedgerSearch';
-import { formatDateTime } from '../lib/date';
+import { formatDateTime, indiaDateBoundary, toIndiaDateInputValue } from '../lib/date';
 import { formatPaise, parseRupeesToPaise } from '../lib/money';
 
 const SORTS = [
@@ -21,11 +21,13 @@ const SORTS = [
 ];
 
 export const LedgerPage = () => {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const initialToday = searchParams.get('range') === 'today' ? toIndiaDateInputValue() : '';
   const [search, setSearch] = useState('');
   const [amount, setAmount] = useState('');
   const [type, setType] = useState('');
-  const [from, setFrom] = useState('');
-  const [to, setTo] = useState('');
+  const [from, setFrom] = useState(initialToday);
+  const [to, setTo] = useState(initialToday);
   const [sort, setSort] = useState('newest');
   const [page, setPage] = useState(1);
   const [sheetOpen, setSheetOpen] = useState(false);
@@ -37,8 +39,8 @@ export const LedgerPage = () => {
     search,
     type,
     amountPaise: amountPaise ?? '',
-    from,
-    to,
+    from: indiaDateBoundary(from, 'start'),
+    to: indiaDateBoundary(to, 'end'),
     sort,
     page,
     limit: 20,
@@ -56,6 +58,7 @@ export const LedgerPage = () => {
     setTo('');
     setSort('newest');
     setPage(1);
+    setSearchParams({}, { replace: true });
   };
 
   const update = (setter) => (value) => {
@@ -66,7 +69,7 @@ export const LedgerPage = () => {
   return (
     <>
       <PageHeader
-        title="Ledger"
+        title="Transactions"
         description="Every transaction across all customers, newest first."
         actions={
           <Button size="sm" onClick={() => setSheetOpen(true)}>
