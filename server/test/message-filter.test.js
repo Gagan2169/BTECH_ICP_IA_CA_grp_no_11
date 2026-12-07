@@ -2,6 +2,7 @@ const assert = require('node:assert/strict');
 const test = require('node:test');
 const { createMessageFilter, REASONS } = require('../src/bot/filters');
 const { createMessageHandler } = require('../src/bot/messageHandler');
+const { resolvePhoneNumber, isSelfChatMessage } = require('../src/bot/messageIdentity');
 
 const OWNER_NUMBER = '919876543210';
 
@@ -40,6 +41,61 @@ test('accepts incoming text from the configured owner phone', () => {
   assert.equal(result.kind, 'text');
 });
 
+test('authorizes a LID chat using its resolved phone number', async () => {
+  const filter = createMessageFilter({ ownerNumber: OWNER_NUMBER });
+  const lid = '123456789012345@lid';
+  const client = {
+    getContactLidAndPhone: async (ids) => {
+      assert.deepEqual(ids, [lid]);
+      return [{ lid, pn: `${OWNER_NUMBER}@c.us` }];
+    },
+  };
+  const senderNumber = await resolvePhoneNumber(client, lid);
+  const result = filter.evaluate(
+    makeMessage({
+      fromMe: false,
+      from: lid,
+      to: '919999999999@c.us',
+      type: 'chat',
+      body: 'Sita gave 10000 rupees',
+      id: { _serialized: 'message-lid-text-1' },
+    }),
+    { verifiedSenderNumber: senderNumber },
+  );
+
+  assert.equal(senderNumber, OWNER_NUMBER);
+  assert.equal(result.accepted, true);
+  assert.equal(result.kind, 'text');
+});
+
+test('does not authorize an unresolved LID as a phone number', async () => {
+  const filter = createMessageFilter({ ownerNumber: OWNER_NUMBER });
+  const lid = '123456789012345@lid';
+  const senderNumber = await resolvePhoneNumber(
+    { getContactLidAndPhone: async () => [{ lid, pn: null }] },
+    lid,
+  );
+  const result = filter.evaluate(makeMessage({ fromMe: false, from: lid }), {
+    verifiedSenderNumber: senderNumber,
+  });
+
+  assert.equal(senderNumber, null);
+  assert.equal(result.accepted, false);
+  assert.equal(result.reason, REASONS.SENDER_ID_UNRESOLVED);
+});
+
+test('recognizes the linked account own-chat even when WhatsApp uses a LID', async () => {
+  const message = {
+    fromMe: true,
+    to: '123456789012345@lid',
+    getChat: async () => ({
+      getContact: async () => ({ isMe: true }),
+    }),
+  };
+
+  assert.equal(await isSelfChatMessage(message), true);
+});
+
 test('self-chat authorization still rejects messages sent to a different number', () => {
   const filter = createMessageFilter({ ownerNumber: OWNER_NUMBER });
   const message = makeMessage({
@@ -54,9 +110,13 @@ test('self-chat authorization still rejects messages sent to a different number'
 
 test('replies to owner commands in the same linked account chat', async () => {
   let repliedTo;
+  let processedSender;
   const handler = createMessageHandler({
     sendMessage: async (to) => { repliedTo = to; },
-    processTextCommand: async () => ({ reply: 'Command received.' }),
+    processTextCommand: async (payload) => {
+      processedSender = payload.senderNumber;
+      return { reply: 'Command received.' };
+    },
     mediaDirectory: 'unused',
   });
   const message = makeMessage({
@@ -69,8 +129,10 @@ test('replies to owner commands in the same linked account chat', async () => {
     message,
     kind: 'text',
     messageId: 'message-self-text-1',
+    senderNumber: OWNER_NUMBER,
   });
 
   assert.equal(result.outcome, 'text_processed');
   assert.equal(repliedTo, `${OWNER_NUMBER}@c.us`);
+  assert.equal(processedSender, OWNER_NUMBER);
 });

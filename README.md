@@ -408,7 +408,8 @@ Groups, broadcasts, strangers and duplicates are dropped before any download or 
   goes to the voice processor. Audio is retained for the authenticated Voice Logs audio endpoint;
   the folder is git-ignored.
 - If the owner number and linked bot number are the same, send commands in that account's own chat.
-  The bot ignores its own replies. The WhatsApp page shows whether self-chat commands are enabled.
+  The bot ignores its own replies. The WhatsApp page shows whether self-chat commands are enabled
+  and lists accepted WhatsApp text and voice messages from the authorized phone.
 - To test, send a voice note from the configured owner phone to the linked bot number, for example
   “Ramesh ko sau rupaye udhaar diye”. Use an existing contact named Ramesh. When the command is clear,
   the bot records the transaction and replies with Ramesh's new balance; uncertain commands are not
@@ -445,7 +446,9 @@ Link with phone number*. The code is owner-only and expires in a few minutes.
 
 Use a different number for the bot if the owner will send commands from another phone. For a
 single-number setup, set `WHATSAPP_OWNER_NUMBER` to the linked account's number and send commands
-in its own chat. The bot filters its own replies to avoid processing them again.
+in its own chat. The bot resolves WhatsApp LID chat IDs to phone numbers before owner checks and
+verifies self-chat using the linked chat identity. Its own replies are filtered to avoid processing
+them again.
 
 The same actions are available over HTTP if you prefer curl: `POST /whatsapp/connect`,
 `POST /whatsapp/pair`, `GET /whatsapp/qr`, `POST /whatsapp/logout` — all with a bearer token.
@@ -542,7 +545,7 @@ integer paise and are formatted with Indian digit grouping only at the edge.
 | Transactions | `/ledger` | All transactions with customer/amount/type/date filters, sort and paging |
 | Voice logs | `/voice-logs` | WhatsApp text and voice counts, message history, transcript, extraction, timings, errors and (when retained) secure audio |
 | Pending actions | `/pending-actions` | Queue plus review workspace: source message, editable proposal, confirm/edit/reject |
-| WhatsApp | `/whatsapp` | Connection state, linked number, last message, last successful processing, QR/pairing, test message |
+| WhatsApp | `/whatsapp` | Connection state, linked number, accepted admin-phone text and voice history, QR/pairing, test message |
 | Settings | `/settings` | Account, backend connection, integrations, diagnostics |
 
 ### Endpoints added for these screens

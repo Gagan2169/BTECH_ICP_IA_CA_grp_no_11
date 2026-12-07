@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { RefreshCw, Send } from 'lucide-react';
 import { PageHeader } from '../components/layout/PageHeader';
+import { WhatsAppMessageHistory } from '../components/settings/WhatsAppMessageHistory';
 import { WhatsAppPanel } from '../components/settings/WhatsAppPanel';
 import { Button } from '../components/ui/Button';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
@@ -34,6 +35,7 @@ const IGNORED_MESSAGE_LABELS = {
   STATUS_BROADCAST: 'Status broadcasts are not processed.',
   OWNER_NOT_CONFIGURED: 'No owner phone is configured.',
   UNAUTHORIZED_SENDER: 'Sender number does not match WHATSAPP_OWNER_NUMBER. For another phone, configure that sender; for self-chat, it must match the linked number.',
+  SENDER_ID_UNRESOLVED: 'WhatsApp did not provide a phone number for this chat. Check that the linked WhatsApp Web session is current, then reconnect it.',
   UNSUPPORTED_TYPE: 'This message type is not supported.',
   MISSING_MESSAGE_ID: 'WhatsApp did not provide a message ID.',
   DUPLICATE: 'This message was already processed.',
@@ -221,6 +223,8 @@ export const WhatsAppPage = () => {
           </Link>
         </div>
       </Panel>
+
+      <WhatsAppMessageHistory />
 
       <div className="mt-4 grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,360px)]">
         <WhatsAppPanel />

@@ -454,7 +454,7 @@ const processTextCommand = async (payload = {}) => {
     ownerId: owner._id,
     waMessageId: payload.waMessageId || null,
     kind: 'text',
-    senderNumber: normalizeNumber(payload.from),
+    senderNumber: normalizeNumber(payload.senderNumber || payload.from),
     transcript: { text: payload.text || '' },
     status: VOICE_LOG_STATUS.PROCESSING,
     receivedAt: new Date(),
@@ -478,7 +478,7 @@ const processVoiceNote = async (payload = {}) => {
     ownerId: owner._id,
     waMessageId: payload.waMessageId || null,
     kind: 'voice',
-    senderNumber: normalizeNumber(payload.from),
+    senderNumber: normalizeNumber(payload.senderNumber || payload.from),
     audio: {
       fileName,
       mimetype: payload.mimetype || null,

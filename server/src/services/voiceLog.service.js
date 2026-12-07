@@ -77,8 +77,12 @@ const serialize = (log) => ({
   },
 });
 
-const buildFilter = ({ ownerId, group, status, search }) => {
+const buildFilter = ({ ownerId, group, status, search, source }) => {
   const filter = { ownerId: toObjectId(ownerId, 'ownerId') };
+
+  if (source === 'WHATSAPP' || source === 'DASHBOARD') {
+    filter.source = source;
+  }
 
   if (status) {
     filter.status = String(status);
@@ -99,8 +103,8 @@ const buildFilter = ({ ownerId, group, status, search }) => {
   return filter;
 };
 
-const list = async ({ ownerId, group, status, search, page = 1, limit = 25 }) => {
-  const filter = buildFilter({ ownerId, group, status, search });
+const list = async ({ ownerId, group, status, search, source, page = 1, limit = 25 }) => {
+  const filter = buildFilter({ ownerId, group, status, search, source });
   const safeLimit = Math.min(Math.max(Number(limit) || 25, 1), 100);
   const currentPage = Math.max(1, Math.floor(Number(page) || 1));
   const owner = toObjectId(ownerId, 'ownerId');

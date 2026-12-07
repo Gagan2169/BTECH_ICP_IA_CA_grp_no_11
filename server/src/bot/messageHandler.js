@@ -397,7 +397,7 @@ const createMessageHandler = ({
      * The text is extracted from the WhatsApp message
      * and passed to the configured text processor.
      */
-    const handleText = async ({ message, messageId, from }) => {
+    const handleText = async ({ message, messageId, from, senderNumber }) => {
 
 
         // Prepare the payload for the AI text processor.
@@ -414,6 +414,8 @@ const createMessageHandler = ({
 
             // WhatsApp sender's chat ID.
             from,
+
+            senderNumber,
 
         };
 
@@ -455,7 +457,7 @@ const createMessageHandler = ({
      *
      * The processor can perform transcription and AI parsing.
      */
-    const handleVoice = async ({ message, messageId, from }) => {
+    const handleVoice = async ({ message, messageId, from, senderNumber }) => {
 
 
         // Download and save the incoming voice note.
@@ -517,6 +519,8 @@ const createMessageHandler = ({
 
             // WhatsApp sender's chat ID.
             from,
+
+            senderNumber,
 
             // Timestamp when the voice message was received.
             receivedAt: new Date().toISOString(),
@@ -583,7 +587,7 @@ const createMessageHandler = ({
      *
      * Unsupported message types are rejected.
      */
-    const handle = async ({ message, kind, messageId }) => {
+    const handle = async ({ message, kind, messageId, senderNumber }) => {
 
 
         // Extract the sender's WhatsApp chat ID.
@@ -607,6 +611,8 @@ const createMessageHandler = ({
 
                     from,
 
+                    senderNumber: senderNumber || from,
+
                 });
 
             }
@@ -625,6 +631,8 @@ const createMessageHandler = ({
                     messageId,
 
                     from,
+
+                    senderNumber: senderNumber || from,
 
                 });
 

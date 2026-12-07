@@ -10,6 +10,7 @@ const listLogs = async (req, res) => {
     group: req.query.group,
     status: req.query.status,
     search: req.query.search,
+    source: req.query.source,
     page: req.query.page,
     limit: req.query.limit,
   });

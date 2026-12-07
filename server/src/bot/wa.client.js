@@ -18,6 +18,10 @@ const {
 const {
   createMessageHandler,
 } = require('./messageHandler');
+const {
+  resolvePhoneNumber,
+  isSelfChatMessage,
+} = require('./messageIdentity');
 
 const replies = require('./replies');
 
@@ -650,6 +654,10 @@ const handleIncomingMessage = async (message, options = {}) => {
 
     messageId: decision.messageId,
 
+    senderNumber: options.verifiedSenderNumber ?? normalizeNumber(
+      message.fromMe ? message.to || '' : message.from || '',
+    ),
+
   });
 
   // Log the processing result.
@@ -840,15 +848,20 @@ const attachClientEvents = (waClient) => {
   // are handled through message_create below.
 
   waClient.on('message', (message) => {
+    const processIncomingMessage = async () => {
+      let verifiedSenderNumber = null;
+      try {
+        verifiedSenderNumber = await resolvePhoneNumber(waClient, message.from);
+      } catch (error) {
+        console.error(`  ✖ WhatsApp message handling crashed: ${error.message}`);
+      }
 
-    handleIncomingMessage(message).catch((error) => {
+      await handleIncomingMessage(message, { verifiedSenderNumber });
+    };
 
-      console.error(
-        `  ✖ WhatsApp message handling crashed: ${error.message}`,
-      );
-
+    processIncomingMessage().catch((error) => {
+      console.error(`  ✖ WhatsApp message handling crashed: ${error.message}`);
     });
-
   });
 
   // The message event excludes messages sent by this account. Accept only
@@ -856,29 +869,30 @@ const attachClientEvents = (waClient) => {
   waClient.on('message_create', (message) => {
     if (!message.fromMe) return;
 
-    const linkedNumber = normalizeNumber(waClient.info?.wid?.user);
-    const ownerNumber = normalizeNumber(config.whatsappOwnerNumber);
-    const selfChatNumber = normalizeNumber(message.to);
-    const isOwnerSelfChat =
-      Boolean(linkedNumber) &&
-      linkedNumber === ownerNumber &&
-      selfChatNumber === linkedNumber;
-
-    if (!linkedNumber || selfChatNumber !== linkedNumber) return;
     if (consumeBotSentMessage(message) || consumePendingBotMessage(message)) return;
-    if (!isOwnerSelfChat) {
-      incomingEventCount += 1;
-      recordIgnoredMessage(
-        ownerNumber ? REASONS.UNAUTHORIZED_SENDER : REASONS.OWNER_NOT_CONFIGURED,
-      );
-      return;
-    }
 
-    setImmediate(() => {
-      handleIncomingMessage(message, { ownerSelfChat: true }).catch((error) => {
-        console.error(`  ✖ WhatsApp self-chat handling crashed: ${error.message}`);
+    isSelfChatMessage(message)
+      .then(async (isSelfChat) => {
+        if (!isSelfChat) return;
+
+        const linkedNumber = normalizeNumber(waClient.info?.wid?.user);
+        const ownerNumber = normalizeNumber(config.whatsappOwnerNumber);
+        if (linkedNumber && linkedNumber === ownerNumber) {
+          await handleIncomingMessage(message, {
+            ownerSelfChat: true,
+            verifiedSenderNumber: linkedNumber,
+          });
+          return;
+        }
+
+        incomingEventCount += 1;
+        recordIgnoredMessage(
+          ownerNumber ? REASONS.UNAUTHORIZED_SENDER : REASONS.OWNER_NOT_CONFIGURED,
+        );
+      })
+      .catch((error) => {
+        console.error(`  ✖ WhatsApp self-chat check failed: ${error.message}`);
       });
-    });
   });
 
 };

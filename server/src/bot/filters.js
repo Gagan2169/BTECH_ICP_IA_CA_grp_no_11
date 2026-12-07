@@ -113,6 +113,8 @@ const REASONS = Object.freeze({
 
     UNAUTHORIZED_SENDER: 'UNAUTHORIZED_SENDER',
 
+    SENDER_ID_UNRESOLVED: 'SENDER_ID_UNRESOLVED',
+
     MISSING_MESSAGE_ID: 'MISSING_MESSAGE_ID',
 
     DUPLICATE: 'DUPLICATE',
@@ -219,7 +221,7 @@ const createMessageFilter = ({
      * accepted → Whether the message is allowed.
      * reason   → Why the message was accepted or rejected.
      */
-    const evaluate = (message, { ownerSelfChat = false } = {}) => {
+    const evaluate = (message, { ownerSelfChat = false, verifiedSenderNumber } = {}) => {
 
 
         // Rule 1: Reject empty or missing messages.
@@ -303,7 +305,19 @@ const createMessageFilter = ({
 
 
         // Rule 6: Verify whether the sender is authorized.
-        const normalizedSenderNumber = normalizeNumber(chatId);
+        const normalizedSenderNumber = verifiedSenderNumber === undefined
+            ? normalizeNumber(chatId)
+            : normalizeNumber(verifiedSenderNumber);
+
+        if (!normalizedSenderNumber) {
+            return {
+
+                accepted: false,
+
+                reason: REASONS.SENDER_ID_UNRESOLVED,
+
+            };
+        }
 
         const isAuthorized = allowedSenders.has(
             normalizedSenderNumber
