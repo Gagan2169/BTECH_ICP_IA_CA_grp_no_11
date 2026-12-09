@@ -35,7 +35,7 @@ export const EntrySheet = ({
   const [errors, setErrors] = useState({});
   const [isSaving, setIsSaving] = useState(false);
 
-  const contacts = useContacts({ search, side: 'lena' });
+  const contacts = useContacts({ search });
   const candidates = (contacts.data?.contacts ?? []).filter((contact) => contact.id !== contactId);
 
   useEffect(() => {
@@ -135,6 +135,19 @@ export const EntrySheet = ({
             <div id="entry-contact-results" className="mt-1.5 max-h-[168px] overflow-y-auto">
               {contacts.status === 'loading' ? (
                 <p className="px-1 py-2 text-[12px] text-ink/40">Reading customers…</p>
+              ) : contacts.status === 'error' ? (
+                <div className="px-1 py-2">
+                  <p role="alert" className="text-[12px] text-scarlet-deep">
+                    {contacts.error || 'Could not load customers.'}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => contacts.reload()}
+                    className="mt-1 text-[12px] font-semibold text-ink underline underline-offset-2"
+                  >
+                    Try again
+                  </button>
+                </div>
               ) : candidates.length === 0 ? (
                 <p className="px-1 py-2 text-[12px] text-ink/40">
                   {search ? 'No customer matches that search.' : 'No customers yet.'}
